@@ -7,6 +7,7 @@ import type { CarState, RoomInfo, ServerMessage } from './protocol';
 import { GameScene } from './scene';
 import { Track } from './track';
 
+const staticDemo = import.meta.env.VITE_STATIC_DEMO === 'true';
 const $ = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
 const icon = (name: string, size = 20) => {
   const paths: Record<string, string> = {
@@ -50,7 +51,7 @@ $('#app').innerHTML = `
       <div class="eyebrow"><span class="tiny-checker"></span> MINIATURE MOTORSPORT. MAXIMUM MAYHEM.</div>
       <h1>SMALL CARS.<br>BIG <em>CHAOS.</em></h1>
       <p class="intro-copy">The arcade spirit of ’96. A fresh tank of fuel.<br>Pick your ride. Find your line. Floor it.</p>
-      <div class="mode-picker" role="group" aria-label="Game mode"><button data-mode="solo" class="selected">${icon('flag', 15)} SOLO</button><button data-mode="local">${icon('people', 16)} LOCAL CO-OP</button><button data-mode="online">${icon('globe', 15)} ONLINE</button></div>
+      <div class="mode-picker" role="group" aria-label="Game mode"><button data-mode="solo" class="selected">${icon('flag', 15)} SOLO</button><button data-mode="local">${icon('people', 16)} LOCAL CO-OP</button>${staticDemo ? '' : `<button data-mode="online">${icon('globe', 15)} ONLINE</button>`}</div>
       <p id="mode-description" class="mode-description">You, five rivals, and a very questionable speed limit.</p>
       <section class="track-picker" aria-label="Track selection"><div class="section-label">01 <span>/</span> PICK YOUR PLAYGROUND</div><div class="track-select-row"><button class="round-button" id="previous-track" aria-label="Previous track">‹</button><div><h2 id="track-name">COPPER CANYON</h2><span id="track-difficulty">ROOKIE FRIENDLY</span><span class="track-divider">/</span><span>3 LAPS</span></div><button class="round-button" id="next-track" aria-label="Next track">›</button></div><div class="track-dots">${TRACKS.map((_, i) => `<button data-track="${i}" aria-label="Select ${TRACKS[i].name}" class="${i === 0 ? 'selected' : ''}"></button>`).join('')}</div></section>
     </section>
@@ -145,6 +146,7 @@ document.querySelectorAll<HTMLElement>('[data-vehicle]').forEach(el => el.onclic
 $<HTMLSelectElement>('#p2-vehicle').onchange = event => { secondVehicle = VEHICLES.find(v => v.id === (event.target as HTMLSelectElement).value)!; };
 
 function setMode(next: Mode) {
+  if (staticDemo && next === 'online') return;
   if (room && next !== 'online') { network.leave(); room = undefined; }
   mode = next;
   document.querySelectorAll<HTMLElement>('[data-mode]').forEach(el => { el.classList.toggle('selected', el.dataset.mode === mode); el.setAttribute('aria-pressed', String(el.dataset.mode === mode)); });
@@ -210,6 +212,7 @@ $('#sound').onclick = async () => { try { await audio.toggle(); $('#sound').inne
 $('#fullscreen').onclick = async () => { try { if (document.fullscreenElement) await document.exitFullscreen(); else await document.documentElement.requestFullscreen(); } catch { toast('Fullscreen is unavailable in this browser.'); } };
 
 function showOnline() {
+  if (staticDemo) return;
   if (room) { renderRoom(); return; }
   openModal('online', `<div class="section-label">DISTANCE IS JUST ANOTHER STRAIGHTAWAY</div><h2>BRING YOUR<br>PARTNER IN CRIME.</h2><p>A private room for two. Team up against four AI drivers, or settle who’s the fastest in the family.</p><button class="primary-button" id="create-room">CREATE A ROOM ${icon('arrow')}</button><div class="or-divider"><span>OR JOIN YOUR TEAMMATE</span></div><form id="join-form"><label for="room-code">SIX-CHARACTER ROOM CODE</label><div class="join-row"><input id="room-code" maxlength="6" minlength="6" autocomplete="off" placeholder="ABC123" required pattern="[A-Za-z2-9]{6}" value="${escapeHTML(new URLSearchParams(location.search).get('room')?.slice(0, 6) || '')}"/><button class="secondary-button" type="submit">JOIN ${icon('arrow', 18)}</button></div></form><p class="connection-error" id="connection-error" role="alert"></p><p class="muted small">Both players need to open this same game server. For internet play, use the public URL of your deployed server.</p>`);
   const connect = async (create: boolean) => {
@@ -384,4 +387,4 @@ function frame(now: number) {
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
-if (new URLSearchParams(location.search).has('room')) { setMode('online'); showOnline(); }
+if (!staticDemo && new URLSearchParams(location.search).has('room')) { setMode('online'); showOnline(); }

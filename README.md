@@ -2,6 +2,19 @@
 
 A playable, original low-poly browser racer inspired by **Ignition (1996)**. Tiny vehicles, chunky scenery, drifts, rechargeable nitro, and a healthy disregard for sensible driving.
 
+## Play in your browser
+
+[Play Ignition — Recharged](https://harrisong.github.io/ignition-clone/) — solo races and two-player local split-screen, with no installation.
+
+GitHub Actions builds and publishes the browser demo on every push to `main`. It sets `VITE_STATIC_DEMO=true` to show only the modes supported by a static host. Online co-op is available when running the Node/WebSocket server described below.
+
+To build the same static demo locally:
+
+```sh
+npm ci
+VITE_STATIC_DEMO=true npm run build -- --base=/ignition-clone/
+```
+
 ## Run locally
 
 Requires **Node.js 22+**.
