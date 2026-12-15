@@ -1,11 +1,9 @@
 services:
   - type: web
     name: ignition-recharged
-    runtime: node
-    plan: free
-    buildCommand: npm ci && npm run build
-    startCommand: npm start
-    healthCheckPath: /health
+    runtime: static
+    buildCommand: npm ci --include=dev && npm run build
+    staticPublishPath: ./dist
     envVars:
       - key: NODE_VERSION
         value: 22

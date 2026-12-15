@@ -4,19 +4,22 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "concurrently -k -n web,server \"vite --host 0.0.0.0\" \"tsx watch server/index.ts\"",
+    "dev": "vite --host 0.0.0.0",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host 0.0.0.0",
     "start": "tsx server/index.ts",
     "test": "vitest run"
   },
-  "dependencies": { "three": "^0.183.0", "express": "^5.1.0", "ws": "^8.18.3", "tsx": "^4.21.0" },
+  "dependencies": {
+    "express": "^5.1.0",
+    "three": "^0.183.0",
+    "trystero": "^0.27.0",
+    "tsx": "^4.21.0"
+  },
   "devDependencies": {
-    "@types/three": "^0.183.0",
     "@types/express": "^5.0.6",
-    "@types/ws": "^8.18.1",
     "@types/node": "^22.19.0",
-    "concurrently": "^9.2.1",
+    "@types/three": "^0.183.0",
     "typescript": "~5.9.3",
     "vite": "^7.3.1",
     "vitest": "^4.0.18"

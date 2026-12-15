@@ -3,11 +3,10 @@ import { GameAudio } from './audio';
 import { LAPS, OPPONENT_NAMES, TRACKS, VEHICLES, type VehicleId } from './config';
 import { Multiplayer } from './network';
 import { aiInput, angleDelta, collideCars, createGrid, NO_INPUT, raceOrder, stepCar, type Car, type Input } from './physics';
-import type { CarState, RoomInfo, ServerMessage } from './protocol';
+import type { CarState, RoomInfo, HostMessage } from './protocol';
 import { GameScene } from './scene';
 import { Track } from './track';
 
-const staticDemo = import.meta.env.VITE_STATIC_DEMO === 'true';
 const $ = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
 const icon = (name: string, size = 20) => {
   const paths: Record<string, string> = {
@@ -51,7 +50,7 @@ $('#app').innerHTML = `
       <div class="eyebrow"><span class="tiny-checker"></span> MINIATURE MOTORSPORT. MAXIMUM MAYHEM.</div>
       <h1>SMALL CARS.<br>BIG <em>CHAOS.</em></h1>
       <p class="intro-copy">The arcade spirit of ’96. A fresh tank of fuel.<br>Pick your ride. Find your line. Floor it.</p>
-      <div class="mode-picker" role="group" aria-label="Game mode"><button data-mode="solo" class="selected">${icon('flag', 15)} SOLO</button><button data-mode="local">${icon('people', 16)} LOCAL CO-OP</button>${staticDemo ? '' : `<button data-mode="online">${icon('globe', 15)} ONLINE</button>`}</div>
+      <div class="mode-picker" role="group" aria-label="Game mode"><button data-mode="solo" class="selected">${icon('flag', 15)} SOLO</button><button data-mode="local">${icon('people', 16)} LOCAL CO-OP</button><button data-mode="online">${icon('globe', 15)} ONLINE</button></div>
       <p id="mode-description" class="mode-description">You, five rivals, and a very questionable speed limit.</p>
       <section class="track-picker" aria-label="Track selection"><div class="section-label">01 <span>/</span> PICK YOUR PLAYGROUND</div><div class="track-select-row"><button class="round-button" id="previous-track" aria-label="Previous track">‹</button><div><h2 id="track-name">COPPER CANYON</h2><span id="track-difficulty">ROOKIE FRIENDLY</span><span class="track-divider">/</span><span>3 LAPS</span></div><button class="round-button" id="next-track" aria-label="Next track">›</button></div><div class="track-dots">${TRACKS.map((_, i) => `<button data-track="${i}" aria-label="Select ${TRACKS[i].name}" class="${i === 0 ? 'selected' : ''}"></button>`).join('')}</div></section>
     </section>
@@ -88,7 +87,7 @@ let track = new Track(TRACKS[0]), cars: Car[] = [], elapsed = 0, countdown = 3.3
 let previousScreen: Screen = 'racing', accumulator = 0, worldTime = 0, lastFrame = performance.now();
 let countdownNumber = -1, lastLap = 1, networkSendTime = 0, onlineSlot = 0;
 let room: RoomInfo | undefined, onlineTargets: CarState[] = [];
-let modalKind = '', toastTimer = 0;
+let modalKind = '', toastTimer = 0, onlineAttempt = 0;
 const keys = new Set<string>(), touch = new Set<string>();
 const audio = new GameAudio(), network = new Multiplayer();
 const dialog = $<HTMLDialogElement>('#modal');
@@ -117,13 +116,17 @@ function openModal(kind: string, html: string) {
   if (title) { title.id = 'modal-title'; dialog.setAttribute('aria-labelledby', 'modal-title'); }
   if (!dialog.open) dialog.showModal(); keys.clear(); touch.clear();
 }
-function closeModal() { if (screen === 'finished' && modalKind === 'results') { home(); return; } dialog.close(); if (screen === 'paused') resume(); }
+function closeModal() {
+  if (screen === 'finished' && modalKind === 'results') { home(); return; }
+  if (modalKind === 'online' && !room) { onlineAttempt++; network.leave(); }
+  dialog.close(); if (screen === 'paused') resume();
+}
 $('.modal-close').onclick = closeModal;
 dialog.addEventListener('cancel', event => { event.preventDefault(); closeModal(); });
 dialog.addEventListener('click', event => { if (event.target === dialog) { const rect = dialog.getBoundingClientRect(); if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) closeModal(); } });
 
-function selectTrack(index: number, fromServer = false) {
-  if (room && onlineSlot !== room.host && !fromServer) { toast('The room host picks the track.'); return; }
+function selectTrack(index: number, fromHost = false) {
+  if (room && onlineSlot !== room.host && !fromHost) { toast('The room host picks the track.'); return; }
   trackIndex = (index + TRACKS.length) % TRACKS.length; track = new Track(TRACKS[trackIndex]);
   const definition = track.definition;
   $('#track-name').textContent = $('#world-track-name').textContent = definition.name;
@@ -132,7 +135,7 @@ function selectTrack(index: number, fromServer = false) {
   $('.coordinates').textContent = ['35°12′ N   111°39′ W', '46°35′ N   007°57′ E', '51°55′ N   004°28′ E'][trackIndex];
   document.querySelectorAll<HTMLElement>('[data-track]').forEach((el, i) => el.classList.toggle('selected', i === trackIndex));
   scene?.loadTrack(track, VEHICLES[vehicleIndex]);
-  if (room && !fromServer) network.send({ type: 'configure', track: definition.id });
+  if (room && !fromHost) network.send({ type: 'configure', track: definition.id });
 }
 $('#previous-track').onclick = () => selectTrack(trackIndex - 1);
 $('#next-track').onclick = () => selectTrack(trackIndex + 1);
@@ -146,8 +149,7 @@ document.querySelectorAll<HTMLElement>('[data-vehicle]').forEach(el => el.onclic
 $<HTMLSelectElement>('#p2-vehicle').onchange = event => { secondVehicle = VEHICLES.find(v => v.id === (event.target as HTMLSelectElement).value)!; };
 
 function setMode(next: Mode) {
-  if (staticDemo && next === 'online') return;
-  if (room && next !== 'online') { network.leave(); room = undefined; }
+  if (next !== 'online') { onlineAttempt++; network.leave(); room = undefined; }
   mode = next;
   document.querySelectorAll<HTMLElement>('[data-mode]').forEach(el => { el.classList.toggle('selected', el.dataset.mode === mode); el.setAttribute('aria-pressed', String(el.dataset.mode === mode)); });
   $('#mode-description').textContent = { solo: 'You, five rivals, and a very questionable speed limit.', local: 'Two drivers. One keyboard. Team up and take on four rivals.', online: 'You and your teammate. Anywhere. Your own private race.' }[mode];
@@ -179,7 +181,7 @@ function startRace() {
 }
 $('#start').onclick = startRace;
 function home() {
-  if (room) { network.leave(); room = undefined; }
+  onlineAttempt++; network.leave(); room = undefined;
   screen = 'home'; keys.clear(); touch.clear(); dialog.close(); cars = []; onlineTargets = [];
   document.body.classList.remove('in-race', 'split-screen'); $('#race-ui').hidden = true; $('#home-screen').hidden = false; $('.masthead').hidden = false;
   scene?.loadTrack(track, VEHICLES[vehicleIndex]); scene?.resize();
@@ -212,35 +214,43 @@ $('#sound').onclick = async () => { try { await audio.toggle(); $('#sound').inne
 $('#fullscreen').onclick = async () => { try { if (document.fullscreenElement) await document.exitFullscreen(); else await document.documentElement.requestFullscreen(); } catch { toast('Fullscreen is unavailable in this browser.'); } };
 
 function showOnline() {
-  if (staticDemo) return;
   if (room) { renderRoom(); return; }
-  openModal('online', `<div class="section-label">DISTANCE IS JUST ANOTHER STRAIGHTAWAY</div><h2>BRING YOUR<br>PARTNER IN CRIME.</h2><p>A private room for two. Team up against four AI drivers, or settle who’s the fastest in the family.</p><button class="primary-button" id="create-room">CREATE A ROOM ${icon('arrow')}</button><div class="or-divider"><span>OR JOIN YOUR TEAMMATE</span></div><form id="join-form"><label for="room-code">SIX-CHARACTER ROOM CODE</label><div class="join-row"><input id="room-code" maxlength="6" minlength="6" autocomplete="off" placeholder="ABC123" required pattern="[A-Za-z2-9]{6}" value="${escapeHTML(new URLSearchParams(location.search).get('room')?.slice(0, 6) || '')}"/><button class="secondary-button" type="submit">JOIN ${icon('arrow', 18)}</button></div></form><p class="connection-error" id="connection-error" role="alert"></p><p class="muted small">Both players need to open this same game server. For internet play, use the public URL of your deployed server.</p>`);
+  openModal('online', `<div class="section-label">DISTANCE IS JUST ANOTHER STRAIGHTAWAY</div><h2>BRING YOUR<br>PARTNER IN CRIME.</h2><p>A private room for two. Share a code or invite link; the race starts as soon as your teammate joins.</p><button class="primary-button" id="create-room">CREATE A ROOM ${icon('arrow')}</button><div class="or-divider"><span>OR JOIN YOUR TEAMMATE</span></div><form id="join-form"><label for="room-code">SIX-CHARACTER ROOM CODE</label><div class="join-row"><input id="room-code" maxlength="6" minlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABC234" required pattern="[A-Za-z2-9]{6}" value="${escapeHTML(new URLSearchParams(location.search).get('room')?.trim().toUpperCase().slice(0, 6) || '')}"/><button class="secondary-button" type="submit">JOIN ${icon('arrow', 18)}</button></div></form><p id="connection-status" role="status" aria-live="polite"></p><p class="connection-error" id="connection-error" role="alert"></p><button class="text-button full-width" id="cancel-connect" hidden>CANCEL CONNECTION</button><p class="muted small">Direct browser-to-browser play with Trystero + WebRTC. No account or game server setup. Keep the host’s game tab open while racing.</p>`);
   const connect = async (create: boolean) => {
-    const button = create ? $<HTMLButtonElement>('#create-room') : $<HTMLButtonElement>('#join-form button');
-    button.disabled = true; $('#connection-error').textContent = 'CONNECTING…';
-    const code = $<HTMLInputElement>('#room-code').value;
-    try { await network.connect(); network.send(create ? { type: 'create', track: track.definition.id, vehicle: VEHICLES[vehicleIndex].id } : { type: 'join', code, vehicle: VEHICLES[vehicleIndex].id }); }
-    catch (error) { if ($('#connection-error')) $('#connection-error').textContent = (error as Error).message; }
-    finally { button.disabled = false; }
+    const attempt = ++onlineAttempt;
+    const controls = [...document.querySelectorAll<HTMLButtonElement | HTMLInputElement>('#create-room, #join-form button, #room-code')];
+    controls.forEach(control => { control.disabled = true; });
+    $('#connection-error').textContent = ''; $('#cancel-connect').hidden = false;
+    const code = $<HTMLInputElement>('#room-code').value.trim().toUpperCase();
+    try { await network.connect(create ? { type: 'create', track: track.definition.id, vehicle: VEHICLES[vehicleIndex].id } : { type: 'join', code, vehicle: VEHICLES[vehicleIndex].id }); }
+    catch (error) {
+      if (attempt === onlineAttempt && (error as Error).name !== 'AbortError' && $('#connection-error')) $('#connection-error').textContent = (error as Error).message;
+    } finally {
+      if (attempt === onlineAttempt) {
+        controls.forEach(control => { control.disabled = false; });
+        if ($('#cancel-connect')) $('#cancel-connect').hidden = true;
+        if ($('#connection-status')) $('#connection-status').textContent = '';
+      }
+    }
   };
   $('#create-room').onclick = () => void connect(true);
   $('#join-form').onsubmit = event => { event.preventDefault(); void connect(false); };
+  $('#cancel-connect').onclick = () => { onlineAttempt++; network.leave(); showOnline(); };
 }
 
 function renderRoom(notice = '') {
   if (!room) return;
   const isHost = onlineSlot === room.host;
-  openModal('room', `<div class="section-label"><span class="dot"></span> PRIVATE PADDOCK / ${isHost ? 'YOU’RE THE HOST' : 'YOU’RE IN'}</div><h2>GOOD COMPANY.<br>BAD DRIVING.</h2><p>Share the invite link or room code with your teammate.</p><div class="room-code-display"><span>YOUR ROOM CODE</span><strong>${room.code}</strong><button class="text-button" id="copy-invite">COPY INVITE LINK ↗</button></div><div class="room-players">${[0, 1].map(slot => { const p = room!.players.find(player => player.slot === slot); return `<div class="${p ? 'connected' : ''}"><span class="player-avatar">0${slot + 1}</span><div><strong>${p ? slot === onlineSlot ? 'YOU’RE READY' : 'TEAMMATE CONNECTED' : 'WAITING FOR TEAMMATE'}</strong><small>${p ? VEHICLES.find(v => v.id === p.vehicle)!.name : 'THERE’S ROOM FOR ONE MORE.'}</small></div><i></i></div>`; }).join('')}</div><div class="room-track">${TRACKS.find(t => t.id === room!.track)!.name} <span>3 LAPS / TEAM RACE</span></div><p class="connection-error" role="status">${escapeHTML(notice)}</p><button class="primary-button" id="launch-online" ${room.players.length < 2 || !isHost ? 'disabled' : ''}>${!isHost ? 'WAITING FOR THE HOST' : room.players.length < 2 ? 'WAITING FOR YOUR +1' : 'LET’S RACE TOGETHER'} ${icon('arrow')}</button><button class="text-button full-width" id="leave-room">LEAVE ROOM</button>`);
+  openModal('room', `<div class="section-label"><span class="dot"></span> WEBRTC PADDOCK / ${isHost ? 'YOU’RE THE HOST' : 'YOU’RE IN'}</div><h2>GOOD COMPANY.<br>BAD DRIVING.</h2><p>Share the invite link or room code. The countdown starts automatically when both drivers connect.</p><div class="room-code-display"><span>YOUR ROOM CODE</span><strong>${room.code}</strong><button class="text-button" id="copy-invite">COPY INVITE LINK ↗</button></div><div class="room-players">${[0, 1].map(slot => { const p = room!.players.find(player => player.slot === slot); return `<div class="${p ? 'connected' : ''}"><span class="player-avatar">0${slot + 1}</span><div><strong>${p ? slot === onlineSlot ? 'YOU’RE READY' : 'TEAMMATE CONNECTED' : 'WAITING FOR TEAMMATE'}</strong><small>${p ? VEHICLES.find(v => v.id === p.vehicle)!.name : 'THERE’S ROOM FOR ONE MORE.'}</small></div><i></i></div>`; }).join('')}</div><div class="room-track">${TRACKS.find(t => t.id === room!.track)!.name} <span>3 LAPS / TEAM RACE</span></div><p class="connection-error" id="room-notice" role="status">${escapeHTML(notice)}</p><button class="primary-button" disabled>${room.players.length < 2 ? 'WAITING FOR YOUR +1' : 'STARTING YOUR RACE…'} ${icon('arrow')}</button><button class="text-button full-width" id="leave-room">LEAVE ROOM</button>`);
   $('#copy-invite').onclick = async () => {
-    const url = new URL(location.href); url.search = ''; url.searchParams.set('room', room!.code);
+    const url = new URL(location.href); url.search = ''; url.hash = ''; url.searchParams.set('room', room!.code);
     try { await navigator.clipboard.writeText(url.href); toast('Invite link copied. Send it to your teammate.'); }
     catch { toast(`Share this URL and room code: ${room!.code}`); }
   };
-  $('#launch-online').onclick = () => network.send({ type: 'start' });
   $('#leave-room').onclick = () => { network.leave(); room = undefined; showOnline(); };
 }
 
-network.onMessage = (message: ServerMessage) => {
+network.onMessage = (message: HostMessage) => {
   if (message.type === 'error') { if ($('#connection-error')) $('#connection-error').textContent = message.message; else toast(message.message); return; }
   if (message.type === 'joined' || message.type === 'room') {
     if (message.type === 'joined') onlineSlot = message.slot;
@@ -251,7 +261,7 @@ network.onMessage = (message: ServerMessage) => {
       cars = createGrid(track, vehicles[0], vehicles[1]); enterRace();
     } else if (room.phase === 'lobby') {
       if (screen !== 'home') {
-        screen = 'home'; document.body.classList.remove('in-race', 'split-screen');
+        screen = 'home'; cars = []; onlineTargets = []; document.body.classList.remove('in-race', 'split-screen');
         $('#race-ui').hidden = true; $('#home-screen').hidden = false; $('.masthead').hidden = false;
         scene.loadTrack(track, VEHICLES[vehicleIndex]); scene.resize();
       }
@@ -259,7 +269,8 @@ network.onMessage = (message: ServerMessage) => {
     }
     return;
   }
-  if (message.type === 'state' && room && screen !== 'home') {
+  if (message.type === 'state' && room && message.race === room.race && screen !== 'home' && cars.length === message.cars.length) {
+    room.phase = message.phase;
     elapsed = message.time; countdown = message.countdown; onlineTargets = message.cars;
     message.cars.forEach((state, i) => {
       const { x: _x, z: _z, heading: _h, bestLap, ...rest } = state;
@@ -269,9 +280,15 @@ network.onMessage = (message: ServerMessage) => {
     if (message.phase === 'finished' && screen !== 'finished') finishRace();
   }
 };
-network.onDisconnect = () => {
-  if (room) { room = undefined; home(); setMode('online'); showOnline(); if ($('#connection-error')) $('#connection-error').textContent = 'Connection lost. Reconnect and create or join a room.'; }
+network.onStatus = message => {
+  if ($('#connection-status')) $('#connection-status').textContent = message;
+  else if ($('#room-notice')) $('#room-notice').textContent = message;
+  else toast(message);
 };
+network.onDisconnect = reason => {
+  if (room) { home(); setMode('online'); showOnline(); $('#connection-error').textContent = reason; }
+};
+window.addEventListener('pagehide', () => network.leave());
 
 function playerInput(slot: number): Input {
   if (dialog.open || document.hidden) return { ...NO_INPUT };
@@ -387,4 +404,4 @@ function frame(now: number) {
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
-if (!staticDemo && new URLSearchParams(location.search).has('room')) { setMode('online'); showOnline(); }
+if (new URLSearchParams(location.search).has('room')) { setMode('online'); showOnline(); }

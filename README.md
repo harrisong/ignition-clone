@@ -4,15 +4,15 @@ A playable, original low-poly browser racer inspired by **Ignition (1996)**. Tin
 
 ## Play in your browser
 
-[Play Ignition — Recharged](https://harrisong.github.io/ignition-clone/) — solo races and two-player local split-screen, with no installation.
+[Play Ignition — Recharged](https://harrisong.github.io/ignition-clone/) — solo races, two-player local split-screen, and online co-op, with no installation.
 
-GitHub Actions builds and publishes the browser demo on every push to `main`. It sets `VITE_STATIC_DEMO=true` to show only the modes supported by a static host. Online co-op is available when running the Node/WebSocket server described below.
+GitHub Actions builds and publishes the game on every push to `main`. All three modes work on GitHub Pages; online co-op connects browsers directly using Trystero and WebRTC.
 
 To build the same static demo locally:
 
 ```sh
 npm ci
-VITE_STATIC_DEMO=true npm run build -- --base=/ignition-clone/
+npm run build -- --base=/ignition-clone/
 ```
 
 ## Run locally
@@ -24,13 +24,13 @@ npm install
 npm run dev
 ```
 
-Open **http://localhost:5173**. This runs Vite and the multiplayer server together; Vite proxies WebSocket connections to port 3001. Other devices on your Wi-Fi can open `http://YOUR-COMPUTER-LAN-IP:5173`.
+Open **http://localhost:5173**. Vite serves the game; online co-op connects browsers with **Trystero + WebRTC**. No multiplayer backend, accounts, or API keys are needed. Online play requires HTTPS or localhost because Trystero uses Web Crypto. For testing on another device, use an HTTPS deployment or HTTPS development tunnel.
 
 ## Game modes
 
 - **Solo:** three laps against five AI opponents.
 - **Local co-op:** two-player split-screen on one keyboard, against four AI opponents. Choose P1's car in the garage and P2's car with the P2 selector. On narrow displays, the screen splits top/bottom.
-- **Online co-op:** two computers, one private room, four AI rivals. The server owns the physics, collisions, lap validation, and finish order. You each have an independent camera.
+- **Online co-op:** two browsers, one private room, four AI rivals. Create a room and share its invite link or six-character code. The countdown starts automatically when your teammate joins. The host's browser owns physics, collisions, lap validation, and finish order; both players have independent cameras.
 
 In co-op, both drivers form **Team Ignition**. Six places earn **6, 5, 4, 3, 2, 1 points**. Your combined score competes with two AI teams. The team's best individual finishing position breaks a points tie. You can also race each other for individual bragging rights. Both teammates must finish; races have a five-minute limit.
 
@@ -48,30 +48,58 @@ In co-op, both drivers form **Team Ignition**. Six places earn **6, 5, 4, 3, 2, 
 
 Touch controls are available for solo and online play. Local co-op needs a keyboard. Some keyboards limit simultaneous key presses; the alternate drift and boost keys help with keyboard rollover.
 
-The online menu **does not pause the shared race**. A disconnected driver returns their teammate to the lobby; the other driver can rejoin using the same room code. Rooms and active races are in memory and disappear when the server restarts. Personal bests are saved per browser, track, vehicle, and mode.
+The online menu **does not pause the shared race**. Keep the host's game tab open and in the foreground while racing. If the guest disconnects, the host returns to the lobby and the guest can rejoin with the same code for a fresh race. If the host leaves or reloads, the room closes; create a new room to play again. The host can start a rematch from the results screen. Personal bests are saved per browser, track, vehicle, and mode.
 
 ## Play with your sister over the internet
 
-Both of you need to open **the same publicly reachable game server**. A room code by itself does not connect two separate local servers.
+1. Open the game and select **Online → Create a room**.
+2. Click **Copy invite link** and send it to your teammate, or share the room code.
+3. Your teammate opens the invite and clicks **Join**. The race starts automatically after the countdown.
+
+Trystero uses public Nostr relays to discover peers and exchange connection details. Controls and race snapshots then travel over encrypted **WebRTC data channels**. No port forwarding or dedicated game server is required. Room discovery uses a shared, versioned app ID, so compatible builds on different URLs (including two localhost development servers) can connect using the same code. An invite link must point to a URL your teammate can open.
+
+You can test with two tabs in the same browser: each tab gets its own temporary Trystero identity.
+
+### Static hosting
+
+Run `npm run build` and publish **`dist/`** to an HTTPS static host such as Render Static Sites, Netlify, Cloudflare Pages, or GitHub Pages. Configure Vite's `base` if serving from a subdirectory. Online play works directly from the static site.
 
 ### Deploy on Render
 
 1. Push this folder to a GitHub repository.
-2. On [Render](https://render.com), create a **Blueprint** from the repository. The included `render.yaml` configures a Node web service with WebSocket support.
-3. Wait for the deployment, then open the service's `https://…onrender.com` URL. The free instance may take a little while to wake up after being idle.
-4. Select **Online → Create a room → Copy invite link** and send the link to your sister.
-5. She opens the link, enters the prefilled room, and you click **Let’s race together**.
+2. On [Render](https://render.com), create a **Blueprint** from the repository. The included `render.yaml` configures a static site.
+3. Open the site's `https://…onrender.com` URL, create a room, and send its invite link to your teammate.
 
-You can also create a Render web service manually:
+You can also create a Render **Static Site** manually:
 
 ```text
-Build command: npm ci && npm run build
-Start command: npm start
-Health check: /health
+Build command: npm ci --include=dev && npm run build
+Publish directory: dist
 Node version: 22
 ```
 
-Use **one server instance**; room state is in memory. This is a persistent Node/WebSocket application, so a static-only host will not run online mode. HTTPS automatically uses secure `wss://` connections, on the same public port and hostname as the website.
+### Restricted networks and TURN
+
+Trystero includes STUN servers for direct internet connections. Networks that block direct WebRTC connections need a **TURN relay**. Support is built in:
+
+- Copy `.env.example` to `.env.local`.
+- Set `VITE_TURN_CREDENTIALS_URL` to an HTTPS endpoint that returns short-lived TURN credentials as the JSON array below. Cross-origin endpoints must allow the game origin through CORS. Credentials are fetched on each room connection.
+- Alternatively, set `VITE_TURN_SERVERS` to that JSON array for a local test or a provider's browser-public credentials. Vite embeds this value in the public bundle; use the credential endpoint for private, rotating credentials.
+- Restart Vite or rebuild/redeploy after changing environment variables. Both players should use the configured build.
+
+```json
+[
+  {
+    "urls": ["turn:relay.example.com:3478?transport=udp", "turns:relay.example.com:443?transport=tcp"],
+    "username": "temporary-user",
+    "credential": "temporary-password"
+  }
+]
+```
+
+Use credentials from a TURN provider or your own coturn deployment. The public signaling relays discover rooms; TURN provides a separate encrypted traffic fallback when direct connectivity fails. Joining shows connection progress, supports cancellation, and times out after 30 seconds with a retry message.
+
+`VITE_TRYSTERO_APP_ID` optionally overrides the shared discovery namespace. It must match for both players; the built-in default works without configuration.
 
 ### Run on your own server
 
@@ -81,7 +109,7 @@ npm run build
 npm start
 ```
 
-The production server serves the built game and WebSockets together at **http://localhost:3001**. Set `PORT` to override. A public reverse proxy should forward HTTP and WebSocket upgrades to this port. The repository includes a Dockerfile:
+The optional Node server serves the built static game at **http://localhost:3001** and exposes `/health`. Set `PORT` to override. Use an HTTPS reverse proxy for public access. The repository includes a Dockerfile:
 
 ```bash
 docker build -t ignition-recharged .
@@ -103,7 +131,7 @@ All visuals are built from procedural geometry or original inline SVG. No origin
 ## Development
 
 ```bash
-npm test        # physics, full AI races, and two-client multiplayer integration
+npm test        # physics, full AI races, host authority, and multiplayer protocol/lifecycle
 npm run build  # strict TypeScript checks and production bundle
 ```
 
@@ -115,7 +143,8 @@ npm run build  # strict TypeScript checks and production bundle
 | `src/track.ts` | Spline geometry and road lookup |
 | `src/scene.ts` | Three.js renderer, cameras, scenery, cars, particles |
 | `src/audio.ts` | Synthesized audio |
-| `src/network.ts`, `src/protocol.ts` | WebSocket transport and typed messages |
-| `server/index.ts` | Private rooms, authoritative simulation, production static server |
+| `src/network.ts`, `src/protocol.ts` | Trystero room discovery, WebRTC transport, lifecycle, and typed messages |
+| `src/online-race.ts` | Browser-hosted authoritative simulation and automatic race start |
+| `server/index.ts` | Optional production static server and health check |
 
 This is a first playable prototype: single-race modes, two human players, and three circuits. Original Ignition-style vehicle unlocks, championships, gamepad input, and larger online lobbies are future extensions.
