@@ -1,4 +1,4 @@
-import { LAPS, ROAD_WIDTH, TRACKS, VEHICLES, type Vehicle } from './config';
+import { CROSSINGS, LAPS, TRACKS, VEHICLES, surfaceAt, type Vehicle } from './config';
 import { Track } from './track';
 
 export interface Input { throttle: number; steer: number; brake: boolean; boost: boolean; }
@@ -9,6 +9,11 @@ export const angleDelta = (a: number, b: number) => Math.atan2(Math.sin(a - b), 
 export class Car {
   x = 0; z = 0; heading = 0; vx = 0; vz = 0; speed = 0;
   roadHeight = 0;
+  verticalSpeed = 0; previousHeight = 0;
+  impactUntil = 0;
+  previousX = 0; previousZ = 0; previousHeading = 0;
+
+  rememberPose() { this.previousX = this.x; this.previousZ = this.z; this.previousHeading = this.heading; this.previousHeight=this.roadHeight; }
   boost = 1; boosting = false; drifting = false; offRoad = false;
   progress = 0; totalProgress = 0; lap = 1; finished = false; finishTime = 0;
   checkpoint = 0; lastProgress = 0; lapStart = 0; bestLap = Infinity;
@@ -26,6 +31,7 @@ export class Car {
     this.z = p.z + p.tx * this.lane;
     this.heading = Math.atan2(p.tx, p.tz);
     this.roadHeight = p.y;
+    this.verticalSpeed=0;
     this.vx = this.vz = this.speed = 0;
     this.boost = 1; this.boosting = this.drifting = this.offRoad = false;
     this.progress = this.lastProgress = t;
@@ -33,22 +39,28 @@ export class Car {
     this.lap = 1; this.checkpoint = -1; this.finished = false;
     this.finishTime = this.lapStart = 0;
     this.lapTimes = []; this.bestLap = Infinity;
+    this.impactUntil = 0;
+    this.rememberPose();
   }
 
   respawn(track: Track) {
-    const p = track.at(this.progress);
+    const p = track.at(this.progress, track.nearest(this.x, this.z, this.progress).branch);
     this.x = p.x; this.z = p.z;
     this.roadHeight = p.y;
+    this.verticalSpeed=0;
     this.heading = Math.atan2(p.tx, p.tz);
     this.vx = this.vz = this.speed = 0;
     this.boost = Math.max(0, this.boost - 0.12);
+    this.rememberPose();
   }
 }
 
 export function aiInput(car: Car, track: Track): Input {
   const near = track.nearest(car.x, car.z, car.progress);
   const lookAhead = 9 + Math.abs(car.speed) * 0.37;
-  const target = track.at(near.progress + lookAhead / track.length);
+  const next = near.progress + lookAhead / track.length;
+  const fork = near.branch ?? (car.grid % 3 === 0 ? track.branches.find(b => near.progress < b.start && next >= b.start) : undefined);
+  const target = track.at(next, fork);
   const lane = car.lane * 0.65;
   const desired = Math.atan2(target.x - target.tz * lane - car.x, target.z + target.tx * lane - car.z);
   const error = angleDelta(desired, car.heading);
@@ -86,11 +98,20 @@ export function updateProgress(car: Car, progress: number, time: number) {
 }
 
 export function stepCar(car: Car, input: Input, track: Track, dt: number, time: number) {
+  car.rememberPose();
   if (car.finished) input = { ...NO_INPUT, throttle: 0 };
   const near = track.nearest(car.x, car.z, car.progress);
-  car.offRoad = near.distance > ROAD_WIDTH / 2;
+  car.offRoad = !near.onRoad;
   const forwardX = Math.sin(car.heading), forwardZ = Math.cos(car.heading);
   const forwardSpeed = car.vx * forwardX + car.vz * forwardZ;
+  const crossing = track.crossing, hazard = CROSSINGS[track.definition.id];
+  const dx = car.x - crossing.x, dz = car.z - crossing.z;
+  if (!car.finished && time >= car.impactUntil && Math.abs(car.roadHeight - crossing.y) < 4 &&
+    Math.abs(dx * crossing.tx + dz * crossing.tz) < hazard.width / 2 + 1.4 &&
+    Math.abs(-dx * crossing.tz + dz * crossing.tx - track.crossingOffset(time)) < hazard.length / 2 + 1.4) {
+    car.impactUntil = time + 0.78; car.vx = car.vz = car.speed = 0; car.boosting = car.drifting = false;
+  }
+  if (time < car.impactUntil) return;
   car.boosting = input.boost && car.boost > 0.015 && forwardSpeed > 3 && input.throttle > 0;
   car.boost = clamp(car.boost + (car.boosting ? -0.6 : 1 / car.vehicle.recharge) * dt, 0, 1);
   const maxSpeed = (car.boosting ? car.vehicle.turboSpeed : car.vehicle.speed) * (car.offRoad ? 0.48 : 1);
@@ -108,18 +129,23 @@ export function stepCar(car: Car, input: Input, track: Track, dt: number, time: 
   car.heading -= input.steer * steering * dt * (forwardSpeed < -0.5 ? -1 : 1);
   const sideX = Math.cos(car.heading), sideZ = -Math.sin(car.heading);
   const slip = car.vx * sideX + car.vz * sideZ;
-  const surfaceGrip = track.definition.id === 'alpine' ? 0.76 : 1;
+  const surface = surfaceAt(track.definition.id, near.progress);
+  const surfaceGrip = surface === 'snow' ? 0.71 : surface === 'dirt' || surface === 'cinder' ? 0.84 : 1;
   const grip = 1 - Math.exp(-car.vehicle.grip * surfaceGrip * (car.drifting ? 0.27 : car.offRoad ? 0.5 : 1) * dt);
   car.vx -= sideX * slip * grip;
   car.vz -= sideZ * slip * grip;
   car.x += car.vx * dt; car.z += car.vz * dt;
   car.speed = car.vx * Math.sin(car.heading) + car.vz * Math.cos(car.heading);
   const next = track.nearest(car.x, car.z, car.progress);
-  car.roadHeight = next.y;
+  // Carry vertical momentum off crests instead of gluing the car to a falling deck.
+  car.verticalSpeed -= 33 * dt;
+  const airborneHeight = car.roadHeight + car.verticalSpeed * dt;
+  if (airborneHeight <= next.y) car.verticalSpeed = clamp((next.y-car.roadHeight)/dt,-24,22);
+  car.roadHeight = Math.max(next.y,airborneHeight);
   // Soft outer barrier keeps the action on the island.
-  if (next.distance > ROAD_WIDTH / 2 + 11) {
+  if (next.distance > next.width / 2 + 11) {
     const dx = (car.x - next.x) / next.distance, dz = (car.z - next.z) / next.distance;
-    const overlap = next.distance - ROAD_WIDTH / 2 - 11;
+    const overlap = next.distance - next.width / 2 - 11;
     car.x -= dx * overlap; car.z -= dz * overlap;
     const impact = car.vx * dx + car.vz * dz;
     if (impact > 0) { car.vx -= dx * impact * 1.45; car.vz -= dz * impact * 1.45; }

@@ -119,6 +119,7 @@ docker run --rm -p 3001:3001 ignition-recharged
 ## Included
 
 - Seven circuits: Moosejaw Falls, Gold Rush, Snake Island, Lost Ruins, Yodel Peaks, Cape Thor and Tokyo Bullet. The first five follow the main routes in the [period track guides](https://www.bobulous.org.uk/ignition/tracks.html); Cape Thor and Tokyo Bullet are interpretations of their descriptions.
+- Forks rejoin the same lap counter. Wooden decks, dirt, snow, cinder and tarmac mark different sectors; the train, mine cart, hovercraft, boulders, avalanche and taxiing aircraft cross on a timed cycle. Cars carry momentum over crests and can jump the drop at Lost Ruins.
 - All eleven vehicles are available in quick race, with original low-poly models and individual acceleration, cornering, grip and mass. Top speed, turbo speed and recharge time use the [period vehicle guide](https://www.bobulous.org.uk/ignition/cars.html).
 - Flat-shaded 3D scenery, shadows, trackside props, and dust / nitro particles.
 - Keyboard steering, handbrake drift, rechargeable boost, off-road slowdown, and car collisions.

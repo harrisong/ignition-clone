@@ -1,7 +1,10 @@
 import * as THREE from 'three';
-import { ROAD_WIDTH, type Vehicle, type VehicleId } from './config';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { CROSSINGS, ROAD_WIDTH, surfaceAt, type Surface, type Vehicle, type VehicleId } from './config';
+import { makeLandscape } from './landscape';
+import { surfaceTexture } from './surface-texture';
 import { Car } from './physics';
-import { Track } from './track';
+import { Track, type TrackPoint } from './track';
 
 const materials = new Map<string, THREE.MeshStandardMaterial>();
 function material(color: number, roughness = 0.85) {
@@ -143,26 +146,52 @@ function randomGenerator(seed: number) {
   return () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
 }
 
-function ribbon(track: Track, width: number, y: number, color: number, offset = 0) {
-  const vertices: number[] = [], indices: number[] = [];
-  for (let i = 0; i <= track.count; i++) {
-    const p = track.samples[i % track.count];
+function ribbon(path: TrackPoint[], width: number, y: number, color: number, closed = true, surface?: Surface) {
+  const vertices: number[] = [], indices: number[] = [], uv: number[] = [];
+  const segments = path.length - (closed ? 0 : 1);
+  for (let i = 0; i <= segments; i++) {
+    const p = path[i % path.length];
     for (const edge of [-1, 1]) {
-      const d = offset + edge * width / 2;
+      const d = edge * width / 2;
       vertices.push(p.x - p.tz * d, p.y + y, p.z + p.tx * d);
+      uv.push((edge+1)/2,i/12);
     }
-    if (i < track.count) {
+    if (i < segments) {
       const n = i * 2;
       indices.push(n, n + 2, n + 1, n + 1, n + 2, n + 3);
     }
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+  geometry.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
   geometry.setIndex(indices); geometry.computeVertexNormals();
-  const mesh = new THREE.Mesh(geometry, material(color)); mesh.receiveShadow = true;
+  const roadMaterial = surface ? new THREE.MeshStandardMaterial({color,map:surfaceTexture(surface)}) : material(color);
+  const mesh = new THREE.Mesh(geometry, roadMaterial); mesh.receiveShadow = true;
   // The route winds clockwise; render both faces to support every custom route.
   mesh.material.side = THREE.DoubleSide;
   return mesh;
+}
+
+// Scenery is static. Submit a batch per material per district instead of a draw
+// call for every sleeper, tree branch and window in each camera view.
+function batchScenery(group: THREE.Group) {
+  group.updateMatrixWorld(true);
+  const batches = new Map<string, { meshes: THREE.Mesh[]; material: THREE.Material }>();
+  group.traverse(o => {
+    if (!(o instanceof THREE.Mesh) || o instanceof THREE.InstancedMesh || !(o.material instanceof THREE.MeshStandardMaterial) || !o.geometry.attributes.uv) return;
+    const pos = new THREE.Vector3().setFromMatrixPosition(o.matrixWorld);
+    const key = `${o.material.uuid}:${Math.floor(pos.x/90)}:${Math.floor(pos.z/90)}`;
+    if (!batches.has(key)) batches.set(key,{meshes:[], material:o.material});
+    batches.get(key)!.meshes.push(o);
+  });
+  for (const { meshes, material } of batches.values()) {
+    if (meshes.length < 2) continue;
+    const parts = meshes.map(m => m.geometry.clone().applyMatrix4(m.matrixWorld));
+    const merged = mergeGeometries(parts); parts.forEach(p=>p.dispose());
+    if (!merged) continue;
+    const mesh = new THREE.Mesh(merged,material); mesh.castShadow=mesh.receiveShadow=true; group.add(mesh);
+    meshes.forEach(m=>{m.removeFromParent(); m.geometry.dispose();});
+  }
 }
 
 function textSign(text: string, background: string, foreground: string, width = 24, height = 5) {
@@ -181,7 +210,12 @@ function disposeGroup(group: THREE.Group) {
       if (object instanceof THREE.InstancedMesh) object.dispose();
       object.geometry.dispose();
       const mats = Array.isArray(object.material) ? object.material : [object.material];
-      mats.forEach(mat => { if (mat instanceof THREE.MeshBasicMaterial) { mat.map?.dispose(); mat.dispose(); } });
+      mats.forEach(mat => {
+        if (mat instanceof THREE.MeshBasicMaterial || mat.vertexColors || mat.map) {
+          if (mat.map?.wrapS !== THREE.RepeatWrapping) mat.map?.dispose();
+          mat.dispose();
+        }
+      });
     }
   });
   group.clear();
@@ -198,10 +232,12 @@ export class GameScene {
   private carMeshes: THREE.Group[] = [];
   private particles: Particle[] = [];
   private particleCursor = 0;
-  private lastParticle = 0;
+  private lastParticle: number[] = [];
+  private movingObstacle = new THREE.Group();
   private target = new THREE.Vector3();
   private cameraPosition = new THREE.Vector3();
   private light: THREE.DirectionalLight;
+  private skyLight = new THREE.HemisphereLight(0xe5f0e9,0x61564b,2.1);
   private track!: Track;
   private worldScale = 1;
   private previewCar!: THREE.Group;
@@ -214,13 +250,14 @@ export class GameScene {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
     this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.autoUpdate = false;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.3;
+    this.renderer.toneMappingExposure = 1.0;
     this.renderer.setClearColor(0x171d1e, 0);
     container.appendChild(this.renderer.domElement);
-    this.scene.add(new THREE.HemisphereLight(0xe5f0e9, 0x61564b, 2.6));
+    this.scene.add(this.skyLight);
     this.light = new THREE.DirectionalLight(0xffe1ac, 3.7);
     this.light.position.set(-110, 210, 80);
     this.light.castShadow = true;
@@ -263,35 +300,56 @@ export class GameScene {
   loadTrack(track: Track, vehicle: Vehicle) {
     this.track = track;
     disposeGroup(this.world); disposeGroup(this.carGroup);
+    this.scene.remove(this.movingObstacle); disposeGroup(this.movingObstacle);
+    this.scene.background = null;
     this.carMeshes = [];
     this.particles.forEach(p => { p.life = 0; p.mesh.visible = false; });
     const def = track.definition;
     this.light.color.set(def.id === 'harbor' ? 0xc5e6ff : 0xffe1ac);
+    this.light.intensity=def.id==='harbor'?1.35:3.0;
+    this.skyLight.intensity=def.id==='harbor'?1.3:2.1;
     const rand = randomGenerator(138 + def.id.length);
     const radiusX = track.extentX * 1.42, radiusZ = track.extentZ * 1.42;
     this.worldScale = Math.max(radiusX / 187, radiusZ / 155);
     const shadowSpan = Math.max(radiusX, radiusZ);
     Object.assign(this.light.shadow.camera, { left: -shadowSpan, right: shadowSpan, top: shadowSpan, bottom: -shadowSpan, far: 1000 });
     this.light.position.set(-220, 420, 160); this.light.shadow.camera.updateProjectionMatrix();
-    const base = cylinder(this.world, 1, 0.95, 17, def.rock, 0, -9, 0, 64);
-    base.scale.set(radiusX, 1, radiusZ);
-    const ground = cylinder(this.world, 1, 1, 2, def.terrain, 0, -0.9, 0, 64);
-    ground.scale.set(radiusX, 1, radiusZ);
-    this.world.add(ribbon(track, ROAD_WIDTH + 4, 0.18, def.id === 'canyon' ? 0xdbc095 : 0x9da993));
-    this.world.add(ribbon(track, ROAD_WIDTH, 0.24, def.road));
-    for (const side of [-1, 1]) this.world.add(ribbon(track, 0.35, 0.27, 0xe4dfc5, side * (ROAD_WIDTH / 2 - 0.75)));
+    const landscape = makeLandscape(track); this.world.add(landscape.ground, landscape.water);
+    const surfaceColors: Record<Surface,number> = {tarmac:0x454849,dirt:def.id==='canyon'?0xae774c:0x94724a,wood:0x846342,snow:0xb9cbce,cinder:0x594844};
+    this.world.add(ribbon(track.samples, ROAD_WIDTH + 2, 0.12, def.rock));
+    let first = 0;
+    for (let i=1;i<=track.count;i++) {
+      const surface = surfaceAt(def.id,first/track.count);
+      if (i<track.count && surfaceAt(def.id,i/track.count)===surface) continue;
+      const section = track.samples.slice(first,i); section.push(track.samples[i%track.count]);
+      this.world.add(ribbon(section,ROAD_WIDTH,0.26,surfaceColors[surface],false,surface)); first=i;
+    }
+    for (const b of track.branches) {
+      const surface = def.id==='ruins'?'wood':def.id==='alpine'?'snow':def.id==='harbor'?'tarmac':'dirt';
+      this.world.add(ribbon(b.samples,b.width,0.34,surfaceColors[surface],false,surface));
+    }
     const segments = Math.floor(track.length / 14);
     const dashes = new THREE.InstancedMesh(new THREE.BoxGeometry(0.34, 0.03, 4), material(0xcebb7f), segments);
     const marker = new THREE.Object3D();
+    let dashCount = 0;
     for (let i = 0; i < segments; i++) {
       const p = track.at(i / segments), ahead = track.at((i + 0.25) / segments);
       marker.position.set(p.x, p.y + 0.31, p.z);
       marker.rotation.set(0, Math.atan2(p.tx, p.tz), 0); marker.rotateX(-Math.atan2(ahead.y - p.y, Math.hypot(ahead.x - p.x, ahead.z - p.z)));
-      marker.updateMatrix(); dashes.setMatrixAt(i, marker.matrix);
-      if (i % 2 === 0 && p.y > 4) {
-        for (const side of [-8, 8]) box(this.world, 1.1, p.y, 1.1, def.rock, p.x - side * p.tz, p.y / 2, p.z + side * p.tx);
+      const surface = surfaceAt(def.id,i/segments);
+      if (surface === 'tarmac') { marker.updateMatrix(); dashes.setMatrixAt(dashCount++, marker.matrix); }
+      const bed = landscape.heightAt(p.x,p.z);
+      if (p.y-bed > 4) {
+        for (const side of [-9, 9]) box(this.world, 1.1, p.y-bed+1, 1.1, def.rock, p.x - side * p.tz, (p.y+bed-1)/2, p.z + side * p.tx);
+      }
+      if (surface==='wood') {
+        for (let plank=0; plank<5; plank++) {
+          const q=track.at((i+plank/5)/segments);
+          const seam=box(this.world,ROAD_WIDTH,0.1,0.18,0x594938,q.x,q.y+0.32,q.z); seam.rotation.y=Math.atan2(q.tx,q.tz);
+        }
       }
     }
+    dashes.count=dashCount;
     this.world.add(dashes);
 
     const start = track.at(0);
@@ -312,7 +370,8 @@ export class GameScene {
       const x = edge.x - edge.tz * setback, z = edge.z + edge.tx * setback;
       const scale = 0.65 + rand() * 1.4;
       if ((x / radiusX) ** 2 + (z / radiusZ) ** 2 > 0.94 || track.nearest(x, z).distance < ROAD_WIDTH / 2 + scale * 9) continue;
-      const prop = new THREE.Group(); prop.position.set(x, 0.1, z); prop.rotation.y = rand() * Math.PI * 2;
+      const bank = landscape.heightAt(x,z); if (bank < -3.8) continue;
+      const prop = new THREE.Group(); prop.position.set(x, bank - 0.3, z); prop.rotation.y = rand() * Math.PI * 2;
       if (def.id === 'canyon') {
         if (rand() > 0.57) {
           cylinder(prop, 0.65, 0.85, 6.5, 0x46694e, 0, 3.25, 0, 6);
@@ -339,10 +398,9 @@ export class GameScene {
         const height = 5 + rand() * 13;
         box(prop, 7, height, 11, 0x384450, 0, height / 2, 0);
         for (let floor = 2; floor < height; floor += 2.8) box(prop, 7.1, 0.5, 11.1, floor < 4 ? def.accent : 0xa9bbaf, 0, floor, 0);
-      } else if (def.id === 'ruins') {
+      } else if (def.id === 'ruins' && rand()>0.78) {
         for (let tier = 0; tier < 4; tier++) box(prop, 11 - tier * 2, 2, 11 - tier * 2, def.rock, 0, 1 + tier * 2, 0);
-      } else if (def.id === 'island') {
-        cylinder(prop, 7, 9, 1.4, 0xc7b582, 0, 0.4, 0, 9);
+      } else if (def.id === 'island' || def.id==='ruins') {
         cylinder(prop, 0.48, 0.76, 8, 0x826543, 0, 4.5, 0);
         for (let leaf = 0; leaf < 5; leaf++) {
           const angle = leaf * Math.PI * 2 / 5;
@@ -353,15 +411,8 @@ export class GameScene {
       }
       prop.scale.setScalar(scale); this.world.add(prop);
     }
-    if (def.id === 'cape') {
-      cylinder(this.world, 12, 33, 24, 0x493e39, 92, 12, -80, 9);
-      cylinder(this.world, 8, 9, 0.6, 0xe16632, 92, 24.1, -80, 9);
-    }
-    if (def.id === 'falls') {
-      // A stream under the high bridge on the climb back from the ravine.
-      const stream = cylinder(this.world, 1, 1, 0.12, 0x529eaa, -123, 0.16, 47, 24);
-      stream.scale.set(57, 1, 11); stream.rotation.y = -0.2;
-    }
+    this.addLandmarks(track,landscape.heightAt);
+    this.buildCrossing(track);
     // Rock outcrops form the circuit's central landmark.
     if (def.id === 'canyon') {
       for (let i = 0; i < 6; i++) {
@@ -388,10 +439,102 @@ export class GameScene {
       const flag = box(this.world, 2.4, 7.5, 0.08, i % 2 ? 0xe4f451 : 0xece6cf, x + 1.2, 8, z);
       flag.rotation.y = -0.3;
     }
+    batchScenery(this.world); this.renderer.shadowMap.needsUpdate=true;
     this.previewCar = buildCar(vehicle.id, vehicle.color);
     const p = track.at(0.018); this.previewCar.position.set(p.x, p.y + 0.4, p.z); this.previewCar.rotation.y = Math.atan2(p.tx, p.tz);
     this.world.add(this.previewCar);
     this.resetCamera();
+  }
+
+  private addLandmarks(track: Track, ground: (x:number,z:number)=>number) {
+    const id=track.definition.id;
+    if (id==='falls' || id==='ruins') {
+      const x=id==='falls'?-80:8, z=id==='falls'?-14:63;
+      const lip=9, pool=-4.9;
+      for (let i=0;i<6;i++) {
+        const ledge=lip+Math.sin(i*1.6)*0.4;
+        box(this.world,2.5,ledge-pool,5.7,0x615d50,x+i*2.3,(ledge+pool)/2,z-2.8);
+        box(this.world,2.34,ledge-pool,0.7,i%2?0x89c9cc:0x6ab6bf,x+i*2.3,(ledge+pool)/2,z+0.3);
+        box(this.world,2.7,0.25,3.5,0xb8e1df,x+i*2.3,pool+0.1,z+1.6);
+      }
+    }
+    if (id==='cape') {
+      const x=92,z=-103,y=ground(x,z);
+      cylinder(this.world,8,13,6,0x60483d,x,y+2,z,9); cylinder(this.world,5.6,6.4,0.6,0xf07f27,x,y+5.2,z,9);
+    }
+    if (id==='canyon') {
+      const p=track.crossing, g=new THREE.Group(); g.position.set(p.x-p.tz*23,p.y,p.z+p.tx*23); g.rotation.y=Math.atan2(-p.tz,p.tx);
+      for(const side of [-4.1,4.1]) box(g,1.4,9,2.2,0x65442d,side,4.5,0);
+      box(g,10,1.65,2.6,0x67432c,0,9,0); const board=textSign('GOLD MINE','#65432e','#f0cc80',8,1.8); board.position.set(0,9.2,-1.35); g.add(board); this.world.add(g);
+    }
+    if (id==='ruins') {
+      const p=track.at(0.77), gate=new THREE.Group(); gate.position.set(p.x,p.y,p.z); gate.rotation.y=Math.atan2(p.tx,p.tz);
+      for (const side of [-13.2,13.2]) for (let j=0;j<4;j++) box(gate,6-j*0.65,2.7,7-j*0.6,0x838368,side,j*2.7+1.35,0);
+      box(gate,29,2.5,4.1,0xa09a76,0,11.7,0); this.world.add(gate);
+    }
+    if (id==='island') {
+      for (const b of track.branches) for (let i=12;i<b.samples.length-12;i+=12) {
+        const p=b.samples[i]; for(const side of [-1,1]) box(this.world,0.65,Math.max(3,p.y+6),0.65,0x614b38,p.x-side*p.tz*(b.width/2), (p.y-4)/2,p.z+side*p.tx*(b.width/2));
+      }
+    }
+    const towns: Partial<Record<typeof id,number>> = {canyon:0.93,alpine:0.8,cape:0.87,island:0.4,harbor:0.14};
+    const start=towns[id]; if(start===undefined) return;
+    for (let house=0; house<12; house++) {
+      const p=track.at(start+Math.floor(house/2)*0.012), side=house%2?1:-1;
+      const x=p.x-side*p.tz*22,z=p.z+side*p.tx*22;
+      if(track.nearest(x,z).distance<18 || ground(x,z)<-4) continue;
+      const g=new THREE.Group(); g.position.set(x,ground(x,z)-0.2,z); g.rotation.y=Math.atan2(p.tx,p.tz);
+      const height=id==='harbor'?10+house%4*3:5.4;
+      box(g,8,height,10,id==='harbor'?0x44505d:house%2?0xa26c49:0xcdac77,0,height/2,0);
+      if(id==='harbor' || id==='canyon') {
+        box(g,8.7,1.4,10.5,house%2?0xb24433:0x48918c,0,height+0.6,0);
+        const board=textSign(id==='harbor'?['東京','駅','ホテル'][house%3]:['STORE','SALOON','HOTEL'][house%3],id==='harbor'?'#294067':'#623b25',id==='harbor'?'#79efe8':'#efd19d',8,2);
+        board.position.set(side*4.07,height-0.9,0); board.rotation.y=side*Math.PI/2; g.add(board);
+      } else for(const roofSide of [-1,1]) {
+        const roof=box(g,5,0.6,11,id==='alpine'?0xecf1ee:0x794638,roofSide*2.1,height+1,0); roof.rotation.z=-roofSide*0.45;
+      }
+      for(const window of [-3,0,3]) box(g,0.14,1.4,1.35,0xedcf8b,side*4.02,3,window);
+      this.world.add(g);
+    }
+  }
+
+  private buildCrossing(track: Track) {
+    const p = track.crossing, {kind,length,width} = CROSSINGS[track.definition.id];
+    const crossing = new THREE.Group(); crossing.position.set(p.x,p.y+0.39,p.z);
+    crossing.rotation.y = Math.atan2(-p.tz,p.tx); this.world.add(crossing);
+    const model = this.movingObstacle;
+    if (kind === 'train' || kind === 'cart') {
+      for (const side of [-1.5,1.5]) box(crossing,0.22,0.16,144,0x746e62,side,0,0);
+      for (let z=-70;z<=70;z+=3) box(crossing,4.4,0.12,0.56,0x514636,0,-0.02,z);
+      if (kind==='train') {
+        box(model,width,3.3,13,0x983f27,0,2.3,4.9); box(model,width+0.18,0.48,13.2,0xdcad53,0,4.12,4.9);
+        box(model,width-0.4,1.5,3.7,0x303f43,0,4.2,8.3);
+        box(model,width,3.3,9,0x7a5437,0,2.3,-6.6);
+      } else {
+        box(model,width,2.5,length,0x70503a,0,1.95,0); cylinder(model,1,2,1.5,0x483e36,0,3.6,0,7);
+      }
+      for (const side of [-1.9,1.9]) for (const end of [-0.35,0.35]) cylinder(model,0.74,0.74,0.45,0x282c29,side,0.74,end*length,10).rotation.z=Math.PI/2;
+    } else if (kind==='plane') {
+      box(crossing,12,0.13,144,0x666971); for(let z=-60;z<=60;z+=12) box(crossing,0.6,0.1,4,0xf5e8c1,0,0.13,z);
+      box(model,2.3,2.1,length,0xdde2d9,0,2.4,0); box(model,width,0.4,3,0xdce1d7,0,2.5,0);
+      box(model,4.6,0.4,1.4,0xe2ddc9,0,2.9,-5.7); box(model,0.42,2.8,2.2,0xbb463e,0,3.55,-5.9);
+    } else if (kind==='hovercraft') {
+      box(model,width,1.2,length,0x303836,0,0.9,0); box(model,4.6,1.1,8.2,0xd39c45,0,2.0,0); box(model,3.5,1.5,3.5,0x3f6064,0,3.15,1.8);
+      for (const side of [-1.6,1.6]) cylinder(model,1.2,1.2,0.65,0x565c50,side,2.9,-4.0,12).rotation.x=Math.PI/2;
+    } else {
+      const rock = new THREE.Mesh(new THREE.IcosahedronGeometry(width/2,0),material(kind==='avalanche'?0xd9e5df:0x735b46));
+      rock.position.y=width/2; rock.scale.z=length/width; model.add(rock);
+    }
+    model.rotation.y=crossing.rotation.y; this.scene.add(model);
+    this.placeObstacle(0);
+  }
+
+  private placeObstacle(time: number) {
+    const p=this.track.crossing, distance=this.track.crossingOffset(time);
+    this.movingObstacle.position.set(p.x-distance*p.tz,p.y+0.46,p.z+distance*p.tx);
+    this.movingObstacle.visible=Math.abs(distance)<62;
+    const kind=CROSSINGS[this.track.definition.id].kind;
+    if (kind==='boulder' || kind==='avalanche') this.movingObstacle.children[0].rotation.x=distance/3;
   }
 
   setVehicle(vehicle: Vehicle) {
@@ -401,13 +544,22 @@ export class GameScene {
     this.previewCar = buildCar(vehicle.id, vehicle.color);
     this.previewCar.position.copy(position); this.previewCar.rotation.copy(rotation);
     this.world.add(this.previewCar);
+    this.renderer.shadowMap.needsUpdate=true;
   }
 
   startRace(cars: Car[]) {
     disposeGroup(this.carGroup);
     this.previewCar.visible = false; this.overview = false;
+    this.scene.background = new THREE.Color(this.track.definition.id==='harbor'?0x243041:0x687e78);
+    this.lastParticle = cars.map(()=>0);
+    this.renderer.shadowMap.needsUpdate=true;
     this.carMeshes = cars.map(car => {
       const mesh = buildCar(car.vehicle.id, car.vehicle.color);
+      // Static world shadows stay cached. Cars use a contact shadow attached to the
+      // rendered pose so a stale car silhouette can never remain on the road.
+      mesh.traverse(o=>{o.castShadow=false;});
+      const contact = new THREE.Mesh(new THREE.CircleGeometry(1,18),new THREE.MeshBasicMaterial({color:0x242421,transparent:true,opacity:0.36,depthWrite:false})); contact.name='contact';
+      contact.rotation.x=-Math.PI/2; contact.position.y=0.015; contact.scale.set(1.85,car.vehicle.id==='bus'?4.35:2.85,1); mesh.add(contact);
       this.carGroup.add(mesh);
       if (car.isPlayer) {
         const ring = new THREE.Mesh(new THREE.RingGeometry(3.6, 3.9, 32), new THREE.MeshBasicMaterial({ color: car.grid === 5 ? 0x8fe7dc : 0xe4f451, transparent: true, opacity: 0.65, side: THREE.DoubleSide }));
@@ -428,7 +580,8 @@ export class GameScene {
     this.target.set(0, -4, 0); this.camera.position.set(240, 295, 325).multiplyScalar(this.worldScale);
   }
 
-  update(dt: number, time: number, cars?: Car[], running = false, splitScreen = false, playerIndex = 4) {
+  update(dt: number, time: number, cars?: Car[], running = false, splitScreen = false, playerIndex = 4, blend = 1, raceTime = 0) {
+    this.placeObstacle(cars ? raceTime : time);
     const w = this.container.clientWidth, h = this.container.clientHeight;
     const verticalSplit = splitScreen && w < 700;
     this.camera.aspect = (splitScreen && !verticalSplit ? w / 2 : w) / (verticalSplit ? h / 2 : h);
@@ -443,30 +596,33 @@ export class GameScene {
       const player = cars[playerIndex];
       cars.forEach((car, i) => {
         const mesh = this.carMeshes[i]; if (!mesh) return;
-        const index = Math.round(car.progress * this.track.count) % this.track.count;
-        const road = this.track.samples[index], ahead = this.track.samples[(index + 3) % this.track.count];
-        mesh.position.set(car.x, road.y + 0.45 + (car.offRoad && running ? Math.sin(time * 40) * 0.1 : 0), car.z);
-        mesh.rotation.order = 'YXZ'; mesh.rotation.y = car.heading;
+        const x=THREE.MathUtils.lerp(car.previousX,car.x,blend), z=THREE.MathUtils.lerp(car.previousZ,car.z,blend);
+        const road = this.track.nearest(x,z,car.progress);
+        const height=Math.max(road.y,THREE.MathUtils.lerp(car.previousHeight,car.roadHeight,blend));
+        mesh.position.set(x, height + 0.45, z);
+        mesh.getObjectByName('contact')!.position.y=road.y-height+0.015;
+        const turn=car.heading-car.previousHeading;
+        mesh.rotation.order = 'YXZ'; mesh.rotation.y = car.previousHeading+Math.atan2(Math.sin(turn),Math.cos(turn))*blend;
         const forward = Math.sin(car.heading) * road.tx + Math.cos(car.heading) * road.tz;
-        mesh.rotation.x = -Math.atan2((ahead.y - road.y) * forward, Math.hypot(ahead.x - road.x, ahead.z - road.z));
+        mesh.rotation.x = -Math.atan(road.slope * forward) / (1 + height-road.y);
         mesh.rotation.z = car.drifting ? Math.sin(time * 8) * 0.035 : 0;
         const flame = mesh.getObjectByName('flame')!;
         flame.visible = car.boosting && running; flame.scale.z = 0.7 + Math.sin(time * 60) * 0.3;
-        if (running && (car.offRoad || car.drifting || car.boosting) && Math.abs(car.speed) > 8 && time - this.lastParticle > 0.025) {
-          this.emitParticle(car); if (car.isPlayer) this.lastParticle = time;
+        if (running && (car.offRoad || car.drifting) && Math.abs(car.speed) > 8 && time - this.lastParticle[i] > 0.09) {
+          this.emitParticle(car); this.lastParticle[i] = time;
         }
       });
-      const zoom = player.boosting ? 1.12 : 1;
       const portraitZoom = Math.max(1, 0.9 / this.camera.aspect);
       if (this.overview) {
         this.cameraPosition.set(220, 310, 320).multiplyScalar(portraitZoom * this.worldScale);
         this.target.lerp(new THREE.Vector3(0, 0, 0), 1 - Math.exp(-dt * 4));
       } else {
-        const y = this.carMeshes[playerIndex].position.y;
-        this.cameraPosition.set(player.x + player.vx * 0.35, y + 62 * zoom * portraitZoom, player.z + 44 * zoom * portraitZoom + player.vz * 0.3);
-        this.target.lerp(new THREE.Vector3(player.x + player.vx * 0.25, y, player.z + player.vz * 0.25), 1 - Math.exp(-dt * 7));
+        const pose = this.carMeshes[playerIndex].position;
+        this.target.copy(pose).addScaledVector(new THREE.Vector3(player.vx,0,player.vz),0.18);
+        this.cameraPosition.copy(this.target).add(new THREE.Vector3(0,62*portraitZoom,44*portraitZoom));
       }
-      this.camera.position.lerp(this.cameraPosition, 1 - Math.exp(-dt * 4));
+      if (this.overview) this.camera.position.lerp(this.cameraPosition, 1 - Math.exp(-dt * 4));
+      else this.camera.position.copy(this.cameraPosition);
     }
     for (const p of this.particles) {
       if (p.life <= 0) continue;
@@ -484,9 +640,8 @@ export class GameScene {
       this.renderer.render(this.scene, this.camera);
       const second = cars[5], zoom = Math.max(1, 0.9 / this.camera.aspect);
       this.secondCamera.aspect = this.camera.aspect; this.secondCamera.updateProjectionMatrix();
-      const y = this.carMeshes[5].position.y;
-      this.secondCamera.position.lerp(new THREE.Vector3(second.x + second.vx * 0.35, y + 62 * zoom, second.z + 44 * zoom + second.vz * 0.3), 1 - Math.exp(-dt * 4));
-      this.secondTarget.lerp(new THREE.Vector3(second.x + second.vx * 0.25, y, second.z + second.vz * 0.25), 1 - Math.exp(-dt * 7));
+      this.secondTarget.copy(this.carMeshes[5].position).addScaledVector(new THREE.Vector3(second.vx,0,second.vz),0.18);
+      this.secondCamera.position.copy(this.secondTarget).add(new THREE.Vector3(0,62*zoom,44*zoom));
       this.secondCamera.lookAt(this.secondTarget);
       this.renderer.setViewport(verticalSplit ? 0 : w / 2, 0, vw, vh);
       this.renderer.setScissor(verticalSplit ? 0 : w / 2, 0, vw, vh);
@@ -501,7 +656,7 @@ export class GameScene {
 
   private emitParticle(car: Car) {
     const p = this.particles[this.particleCursor++ % this.particles.length];
-    p.maxLife = p.life = 0.5 + Math.random() * 0.6;
+    p.maxLife = p.life = 0.16 + Math.random() * 0.16;
     p.mesh.position.set(car.x - Math.sin(car.heading) * 2.8, this.carMeshes[car.grid].position.y + 0.35, car.z - Math.cos(car.heading) * 2.8);
     p.vx = (Math.random() - 0.5) * 4; p.vz = (Math.random() - 0.5) * 4;
     p.mesh.scale.setScalar(0.4 + Math.random() * 0.4); p.mesh.visible = true;

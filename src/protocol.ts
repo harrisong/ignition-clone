@@ -23,6 +23,7 @@ export interface RoomInfo {
 }
 
 export interface CarState {
+  roadHeight: number;
   x: number; z: number; heading: number; vx: number; vz: number; speed: number;
   boost: number; boosting: boolean; drifting: boolean; offRoad: boolean;
   progress: number; totalProgress: number; lap: number; finished: boolean;

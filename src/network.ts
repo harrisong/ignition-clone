@@ -3,7 +3,7 @@ import { OnlineRace, validTrack, validVehicle } from './online-race';
 import type { ClientMessage, ConnectRequest, HostMessage, RoomInfo } from './protocol';
 
 type Command = ClientMessage | Extract<ConnectRequest, { type: 'join' }>;
-const APP_ID = import.meta.env.VITE_TRYSTERO_APP_ID || 'tplaw/ignition-recharged/webrtc-v2';
+const APP_ID = import.meta.env.VITE_TRYSTERO_APP_ID || 'tplaw/ignition-recharged/webrtc-v3';
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const cancelled = () => new DOMException('Connection cancelled.', 'AbortError');
 
@@ -21,7 +21,7 @@ function validUpdate(message: HostMessage): boolean {
     && (message.type !== 'room' || message.notice === undefined || typeof message.notice === 'string');
   return message.type === 'state' && Number.isInteger(message.race) && Number.isFinite(message.time) && Number.isFinite(message.countdown)
     && ['countdown', 'racing', 'finished'].includes(message.phase) && Array.isArray(message.cars) && message.cars.length === 6
-    && message.cars.every(car => car && [car.x, car.z, car.heading, car.vx, car.vz, car.speed, car.boost, car.progress, car.totalProgress, car.lap, car.finishTime].every(Number.isFinite)
+    && message.cars.every(car => car && [car.x, car.z, car.roadHeight, car.heading, car.vx, car.vz, car.speed, car.boost, car.progress, car.totalProgress, car.lap, car.finishTime].every(Number.isFinite)
       && [car.boosting, car.drifting, car.offRoad, car.finished].every(value => typeof value === 'boolean')
       && (car.bestLap === null || Number.isFinite(car.bestLap)) && Array.isArray(car.lapTimes) && car.lapTimes.length <= 3 && car.lapTimes.every(Number.isFinite));
 }

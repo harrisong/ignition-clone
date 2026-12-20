@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { TRACKS, VEHICLES } from './config';
+import { CROSSINGS, TRACKS, VEHICLES } from './config';
 import { aiInput, Car, collideCars, createGrid, NO_INPUT, stepCar, updateProgress } from './physics';
 import { Track } from './track';
 
@@ -64,6 +64,33 @@ describe('arcade racing simulation', () => {
     car.heading = 0; car.vx = 0; car.vz = -10;
     stepCar(car, { ...NO_INPUT, steer: 1 }, track, 1 / 60, 0);
     expect(car.heading).toBeGreaterThan(0);
+  });
+
+  it.each(TRACKS)('keeps every alternate road in $name on the lap counter through its exit', def => {
+    const track = new Track(def);
+    for (const branch of track.branches) {
+      let progress = branch.start;
+      for (const p of branch.samples) {
+        const next = track.nearest(p.x, p.z, progress);
+        expect(next.onRoad).toBe(true);
+        expect(Math.abs(next.progress - progress)).toBeLessThan(0.01);
+        progress = next.progress;
+      }
+      expect(progress).toBeCloseTo(branch.end, 2);
+    }
+  });
+
+  it('stops a car at the Moosejaw railway only while the train occupies the crossing', () => {
+    const track = new Track(TRACKS[0]), p = track.crossing;
+    const car = new Car(VEHICLES[0], 0); car.reset(track);
+    car.x = p.x; car.z = p.z; car.progress = car.lastProgress = track.nearest(p.x,p.z).progress;
+    car.roadHeight = p.y; car.heading = Math.atan2(p.tx,p.tz);
+    const input = { ...NO_INPUT, throttle: 1 };
+    const occupied = CROSSINGS.falls.period * 0.39;
+    stepCar(car,input,track,1/60,occupied);
+    expect(car.speed).toBe(0); expect(car.impactUntil).toBeGreaterThan(occupied);
+    stepCar(car,input,track,1/60,occupied+3);
+    expect(car.speed).toBeGreaterThan(0);
   });
 
   it.each(TRACKS)('AI can complete all three laps of $name with vehicle collisions', definition => {

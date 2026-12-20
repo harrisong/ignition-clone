@@ -91,7 +91,7 @@ export class OnlineRace {
       }
       // 60 Hz physics, 20 Hz snapshots. Copy arrays so a later tick cannot mutate a queued packet.
       if (this.tick++ % 3 === 0) this.emit({ type: 'state', race: this.room.race, phase: this.room.phase, time: this.time, countdown: this.countdown,
-        cars: this.cars.map(car => ({ x: car.x, z: car.z, heading: car.heading, vx: car.vx, vz: car.vz, speed: car.speed,
+        cars: this.cars.map(car => ({ x: car.x, z: car.z, heading: car.heading, vx: car.vx, vz: car.vz, speed: car.speed, roadHeight: car.roadHeight,
           boost: car.boost, boosting: car.boosting, drifting: car.drifting, offRoad: car.offRoad,
           progress: car.progress, totalProgress: car.totalProgress, lap: car.lap, finished: car.finished,
           finishTime: car.finishTime, bestLap: Number.isFinite(car.bestLap) ? car.bestLap : null, lapTimes: [...car.lapTimes] })) });

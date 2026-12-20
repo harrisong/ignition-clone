@@ -93,7 +93,7 @@ catch (error) {
 interface Best { track: string; vehicle: string; mode: Mode; time: number; lap: number; }
 function readBests(): Best[] {
   try {
-    const value = JSON.parse(localStorage.getItem('ignition-bests-v2') || '[]');
+    const value = JSON.parse(localStorage.getItem('ignition-bests-v3') || '[]');
     return Array.isArray(value) ? value.filter(v => v && Number.isFinite(v.time) && Number.isFinite(v.lap) && typeof v.track === 'string' && typeof v.vehicle === 'string' && ['solo', 'local', 'online'].includes(v.mode)) : [];
   } catch { return []; }
 }
@@ -333,7 +333,7 @@ function finishRace() {
     const lap = Math.min(player.bestLap, existing?.lap ?? Infinity);
     if (existing) { existing.time = Math.min(existing.time, player.finishTime); existing.lap = lap; }
     else bests.push({ track: track.definition.id, vehicle: player.vehicle.name, mode, time: player.finishTime, lap });
-    try { localStorage.setItem('ignition-bests-v2', JSON.stringify(bests)); } catch { /* Race still works with storage disabled. */ }
+    try { localStorage.setItem('ignition-bests-v3', JSON.stringify(bests)); } catch { /* Race still works with storage disabled. */ }
   }
   const teams = teamScore(), teamPosition = teams.findIndex(t => t.team === 2) + 1;
   openModal('results', `<div class="section-label">${newBest ? '✳ NEW PERSONAL BEST. NICE WORK.' : 'CHECKERED FLAG. UNCHECKED ENTHUSIASM.'}</div><h2>${mode !== 'solo' ? teamPosition === 1 ? 'TEAMWORK.<br>DREAM WORK.' : 'BETTER TOGETHER.' : position === 1 ? 'SMALL CAR.<br>BIG WIN.' : 'THAT WAS<br>A GOOD RUN.'}</h2><p>${track.definition.name} · ${LAPS} LAPS ${mode !== 'solo' ? `· TEAM IGNITION FINISHED #${teamPosition}` : ''}</p><div class="result-stats"><div><span>YOUR POSITION</span><strong>${position}<small> / 6</small></strong></div><div><span>RACE TIME</span><strong>${player.finished ? formatTime(player.finishTime) : 'DNF'}</strong></div><div><span>BEST LAP</span><strong>${formatTime(player.bestLap)}</strong></div></div>${mode !== 'solo' ? `<div class="team-result">${teams.map(t => `<span class="${t.team === 2 ? 'our-team' : ''}">${['DUST BUSTERS', 'ROAD RUNNERS', 'TEAM IGNITION'][t.team]} <strong>${t.score} PTS</strong></span>`).join('')}</div>` : ''}<div class="finish-order">${order.map((car, i) => `<div class="${car.isPlayer ? 'you' : ''}"><span>0${i + 1}</span><strong>${driverName(car)}</strong><span>${car.vehicle.name}</span><span>${car.finished ? formatTime(car.finishTime) : `LAP ${Math.min(car.lap, LAPS)}`}</span></div>`).join('')}</div><div class="result-actions"><button class="primary-button" id="race-again" ${mode === 'online' && onlineSlot !== room?.host ? 'disabled' : ''}>${mode === 'online' && onlineSlot !== room?.host ? 'WAITING FOR HOST' : 'ONE MORE ROUND'} ${icon('arrow')}</button><button class="text-button" id="result-home">BACK TO GARAGE</button></div>`);
@@ -346,6 +346,7 @@ function drawMinimap() {
   const scale = Math.min(146 / track.extentX, 91 / track.extentZ);
   const ctx = mapContext; ctx.clearRect(0, 0, 300, 190); ctx.save(); ctx.translate(150, 95); ctx.scale(scale, scale);
   ctx.beginPath(); track.samples.forEach((p, i) => { if (i === 0) ctx.moveTo(p.x, p.z); else ctx.lineTo(p.x, p.z); }); ctx.closePath();
+  for (const b of track.branches) b.samples.forEach((p,i)=>{ if(i===0) ctx.moveTo(p.x,p.z); else ctx.lineTo(p.x,p.z); });
   ctx.strokeStyle = '#61706d'; ctx.lineWidth = 7 / scale; ctx.stroke(); ctx.strokeStyle = '#273735'; ctx.lineWidth = 4 / scale; ctx.stroke();
   cars.forEach(car => { ctx.beginPath(); ctx.arc(car.x, car.z, (car.isPlayer ? 4.7 : 3) / scale, 0, Math.PI * 2); ctx.fillStyle = car.isPlayer ? car.grid === 4 ? '#e4f451' : '#77ded8' : '#f0e9d2'; ctx.fill(); });
   ctx.restore();
@@ -394,7 +395,8 @@ function frame(now: number) {
     if (hudCounter++ % 2 === 0) updateHUD();
     const player = cars[mode === 'online' ? onlineSlot + 4 : 4];
     audio.update(player?.speed || 0, player?.boosting || false, screen === 'racing');
-    scene?.update(dt, worldTime, cars, screen === 'racing', mode === 'local', mode === 'online' ? onlineSlot + 4 : 4);
+    const blend = mode !== 'online' && screen === 'racing' ? Math.min(1, accumulator * 60) : 1;
+    scene?.update(dt, worldTime, cars, screen === 'racing', mode === 'local', mode === 'online' ? onlineSlot + 4 : 4, blend, elapsed);
   } else { scene?.update(dt, worldTime); audio.update(0, false, false); }
   requestAnimationFrame(frame);
 }
