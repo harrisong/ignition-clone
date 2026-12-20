@@ -1,0 +1,48 @@
+.touch-controls[data-pad="1"] { display: none; }
+.touch-driving #race-ui { touch-action: none; -webkit-user-select: none; user-select: none; }
+.touch-driving .race-key-hint, .touch-driving .launch-hint, .touch-driving .footer-controls { display: none; }
+.touch-driving .touch-controls {
+  --edge: clamp(12px, 2vw, 28px);
+  --floor: max(12px, env(safe-area-inset-bottom));
+  display: flex;
+  align-items: flex-end;
+  left: max(var(--edge), env(safe-area-inset-left));
+  right: max(var(--edge), env(safe-area-inset-right));
+  bottom: var(--floor);
+}
+.touch-driving .touch-controls[data-pad="1"] { display: none; }
+.touch-driving .touch-controls > div { gap: 6px; }
+.touch-driving .touch-controls .touch-pedals { display: grid; grid-template-columns: repeat(2, 1fr); }
+.touch-driving .touch-controls button {
+  min-width: clamp(46px, 7vw, 78px);
+  height: clamp(44px, 6vh, 60px);
+  padding: 0 6px;
+  font: 700 16px var(--condensed);
+  background: #20302de8;
+  color: #f3f3dc;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.touch-driving .touch-steering button { height: clamp(54px, 9vh, 78px); font-size: 23px; }
+.touch-driving [data-control="throttle"] { border: 2px solid var(--yellow); }
+.touch-driving .touch-controls button.pressed { background: var(--yellow); color: #172a26; }
+.touch-driving .speed-hud, .touch-driving #minimap { bottom: max(145px, calc(env(safe-area-inset-bottom) + 140px)); }
+.touch-driving.split-screen .touch-controls { right: calc(50% + var(--edge)); }
+.touch-driving.split-screen .touch-controls[data-pad="1"] {
+  display: flex;
+  left: calc(50% + var(--edge));
+  right: max(var(--edge), env(safe-area-inset-right));
+}
+.touch-driving.split-screen .touch-controls[data-pad="1"] button.pressed { background: #8fe7dc; }
+@media (max-width: 699px) {
+  .touch-driving.split-screen .touch-controls[data-pad] {
+    left: max(var(--edge), env(safe-area-inset-left)); right: max(var(--edge), env(safe-area-inset-right));
+  }
+  .touch-driving.split-screen .touch-controls[data-pad="0"] { bottom: calc(50% + 6px); }
+  .touch-driving.split-screen .touch-controls .touch-pedals { display: flex; }
+  .touch-driving.split-screen .touch-controls button { min-width: 44px; height: 44px; padding: 0 4px; }
+  .touch-driving.split-screen .speed-one { bottom: calc(50% + 56px); }
+  .touch-driving.split-screen .speed-two { bottom: calc(60px + env(safe-area-inset-bottom)); }
+  .touch-driving.split-screen .hud-two { left: 20px; top: calc(50% + 17px); }
+  .touch-driving.split-screen .split-divider { inset: 50% 0 auto; height: 3px; width: 100%; }
+}

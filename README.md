@@ -46,7 +46,7 @@ In co-op, both drivers form **Team Ignition**. Six places earn **6, 5, 4, 3, 2, 
 | Chase / overview camera | C (solo/online) | — |
 | Pause / menu | Escape or P | Shared |
 
-Touch controls are available for solo and online play. Local co-op needs a keyboard. Some keyboards limit simultaneous key presses; the alternate drift and boost keys help with keyboard rollover.
+On iPad and other touchscreens, hold **GAS** with one thumb and steer with the other. Slide between the arrows to change direction, hold **BRAKE** to slow down or reverse, and use **DRIFT** or **NITRO** while driving. In local co-op each half of the screen has its own controls. Keyboard controls also work when a keyboard is attached.
 
 The online menu **does not pause the shared race**. Keep the host's game tab open and in the foreground while racing. If the guest disconnects, the host returns to the lobby and the guest can rejoin with the same code for a fresh race. If the host leaves or reloads, the room closes; create a new room to play again. The host can start a rematch from the results screen. Personal bests are saved per browser, track, vehicle, and mode.
 

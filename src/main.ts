@@ -1,4 +1,6 @@
 import './style.css';
+import './touch.css';
+import { drivingPad, TouchInput, type TouchAction } from './touch';
 import { GameAudio } from './audio';
 import { LAPS, OPPONENT_NAMES, TRACKS, VEHICLES } from './config';
 import { Multiplayer } from './network';
@@ -60,7 +62,7 @@ $('#app').innerHTML = `
     <canvas id="minimap" width="300" height="190" aria-label="Live circuit map"></canvas>
     <div id="countdown" aria-live="assertive"></div><div id="race-message" aria-live="polite"></div>
     <div class="race-key-hint" id="race-key-hint"><kbd>SHIFT</kbd> DRIFT <span>·</span> <kbd>R</kbd> RESET <span>·</span> <kbd>C</kbd> CAMERA <span>·</span> <kbd>ESC</kbd> PAUSE</div>
-    <div class="touch-controls"><div class="touch-steering"><button data-control="left" aria-label="Steer left">◀</button><button data-control="right" aria-label="Steer right">▶</button><button data-control="brake" aria-label="Brake">▼</button></div><div class="touch-pedals"><button data-control="boost">NITRO</button><button data-control="throttle" aria-label="Accelerate">▲</button></div></div>
+    ${drivingPad(0)}${drivingPad(1)}
   </section>
   <dialog id="modal"><button class="modal-close icon-button" aria-label="Close dialog">${icon('close')}</button><div id="modal-content"></div></dialog>
   <div id="toast" role="status"></div>
@@ -75,7 +77,15 @@ let previousScreen: Screen = 'racing', accumulator = 0, worldTime = 0, lastFrame
 let countdownNumber = -1, lastLap = 1, networkSendTime = 0, onlineSlot = 0;
 let room: RoomInfo | undefined, onlineTargets: CarState[] = [];
 let modalKind = '', toastTimer = 0, onlineAttempt = 0;
-const keys = new Set<string>(), touch = new Set<string>();
+const keys = new Set<string>(), touch = new TouchInput($('#race-ui'));
+const coarsePointer = matchMedia('(any-pointer: coarse)');
+function updateTouchMode() {
+  const enabled = navigator.maxTouchPoints > 0 || coarsePointer.matches;
+  document.body.classList.toggle('touch-driving', enabled);
+  $('#boost-key').textContent = enabled ? 'NITRO' : 'SPACE';
+  $('.speed-two .boost-label span:last-child').textContent = enabled ? 'NITRO' : 'ENTER';
+}
+updateTouchMode(); coarsePointer.addEventListener('change', updateTouchMode);
 const audio = new GameAudio(), network = new Multiplayer();
 const dialog = $<HTMLDialogElement>('#modal');
 let scene: GameScene;
@@ -146,7 +156,7 @@ function setMode(next: Mode) {
   if (next !== 'online') { onlineAttempt++; network.leave(); room = undefined; }
   mode = next;
   document.querySelectorAll<HTMLElement>('[data-mode]').forEach(el => { el.classList.toggle('selected', el.dataset.mode === mode); el.setAttribute('aria-pressed', String(el.dataset.mode === mode)); });
-  $('#mode-description').textContent = { solo: 'You, five rivals, and a very questionable speed limit.', local: 'Two drivers. One keyboard. Team up and take on four rivals.', online: 'You and your teammate. Anywhere. Your own private race.' }[mode];
+  $('#mode-description').textContent = { solo: 'You, five rivals, and a very questionable speed limit.', local: 'Two drivers share a screen. Team up and take on four rivals.', online: 'You and your teammate. Anywhere. Your own private race.' }[mode];
   $('#p2-select-label').hidden = mode !== 'local'; $('#garage-hint').hidden = mode === 'local';
   $('#start span').textContent = mode === 'online' ? 'RACE TOGETHER' : 'LET’S RACE';
   $('#launch-label').textContent = mode === 'solo' ? '6 DRIVERS. 3 LAPS. ALL IN.' : mode === 'local' ? '2 PLAYERS. 1 TEAM. FULL SEND.' : 'PRIVATE ROOMS. SHARED MAYHEM.';
@@ -195,7 +205,9 @@ function resume() { if (screen === 'paused') { screen = previousScreen; accumula
 $('#pause').onclick = pause;
 
 function showHelp() {
-  openModal('help', `<div class="section-label">A CRASH COURSE. PREFERABLY WITHOUT THE CRASH.</div><h2>LESS READING.<br>MORE RACING.</h2><p>Three laps. Six tiny troublemakers. Cross the line first. Nitro refills automatically; the dirt slows you down. Hold drift through corners, then boost out.</p><div class="controls-table"><div><span>STEER & ACCELERATE</span><strong><kbd>W A S D</kbd> / <kbd>↑ ← ↓ →</kbd></strong></div><div><span>NITRO BOOST</span><kbd>SPACE</kbd></div><div><span>HANDBRAKE / DRIFT</span><kbd>SHIFT</kbd></div><div><span>RESET TO TRACK</span><kbd>R</kbd></div><div><span>CAMERA / PAUSE</span><strong><kbd>C</kbd> / <kbd>ESC</kbd></strong></div></div><h3>TWICE THE TROUBLE</h3><p><strong>Local co-op:</strong> P1 uses WASD, Space to boost, left Shift (or X) to drift, and R to reset. P2 uses arrow keys, Enter (or numpad 0) to boost, right Shift (or /) to drift, and Backspace to reset. Split-screen keeps both drivers in view.</p><p><strong>Online:</strong> create a private room and send its invite link to your teammate. Both drivers use the normal solo controls on their own computer.</p><p class="muted">In co-op, you’re Team Ignition. Places earn 6–1 points. Your combined score competes with two AI teams. Fastest time breaks a team-score tie. On touchscreens, hold ▲ to accelerate.</p><button class="primary-button" id="got-it">GOT IT. FLOOR IT. ${icon('arrow')}</button>`);
+  openModal('help', `<div class="section-label">A CRASH COURSE. PREFERABLY WITHOUT THE CRASH.</div><h2>LESS READING.<br>MORE RACING.</h2><p>Three laps. Six tiny troublemakers. Cross the line first. Nitro refills automatically; the dirt slows you down. Hold drift through corners, then boost out.</p>
+    <h3>TOUCH CONTROLS</h3><p>Hold <strong>GAS</strong> with one thumb. Steer with the arrows under your other thumb, or slide between them to change direction. Hold <strong>BRAKE</strong> to slow down or reverse. Use <strong>DRIFT</strong> through corners and <strong>NITRO</strong> on the straights.</p>
+    <div class="controls-table"><div><span>STEER & ACCELERATE</span><strong><kbd>W A S D</kbd> / <kbd>↑ ← ↓ →</kbd></strong></div><div><span>NITRO BOOST</span><kbd>SPACE</kbd></div><div><span>HANDBRAKE / DRIFT</span><kbd>SHIFT</kbd></div><div><span>RESET TO TRACK</span><kbd>R</kbd></div><div><span>CAMERA / PAUSE</span><strong><kbd>C</kbd> / <kbd>ESC</kbd></strong></div></div><h3>TWICE THE TROUBLE</h3><p><strong>Local co-op:</strong> use the controls on your half of the screen. On a keyboard, P1 uses WASD, Space, left Shift and R; P2 uses the arrow keys, Enter, right Shift and Backspace.</p><p><strong>Online:</strong> create a private room and send the invite to your teammate. Each driver uses the solo controls on their own device.</p><p class="muted">In co-op, you’re Team Ignition. Places earn 6–1 points. Your combined score competes with two AI teams. Fastest time breaks a team-score tie.</p><button class="primary-button" id="got-it">GOT IT. FLOOR IT. ${icon('arrow')}</button>`);
   $('#got-it').onclick = closeModal;
 }
 $('#help').onclick = showHelp;
@@ -288,11 +300,12 @@ function playerInput(slot: number): Input {
   if (dialog.open || document.hidden) return { ...NO_INPUT };
   const localSecond = mode === 'local' && slot === 1;
   const pressed = (...codes: string[]) => codes.some(code => keys.has(code));
-  if (localSecond) return { throttle: Number(pressed('ArrowUp')) - Number(pressed('ArrowDown')), steer: Number(pressed('ArrowRight')) - Number(pressed('ArrowLeft')), brake: pressed('ShiftRight', 'Slash'), boost: pressed('Enter', 'Numpad0') };
+  const held = (action: TouchAction) => touch.has(slot,action);
+  if (localSecond) return { throttle: Number(pressed('ArrowUp') || held('throttle')) - Number(pressed('ArrowDown') || held('brake')), steer: Number(pressed('ArrowRight') || held('right')) - Number(pressed('ArrowLeft') || held('left')), brake: pressed('ShiftRight', 'Slash') || held('drift'), boost: pressed('Enter', 'Numpad0') || held('boost') };
   const arrows = mode !== 'local';
-  return { throttle: Number(pressed('KeyW') || (arrows && pressed('ArrowUp')) || touch.has('throttle')) - Number(pressed('KeyS') || (arrows && pressed('ArrowDown')) || touch.has('brake')),
-    steer: Number(pressed('KeyD') || (arrows && pressed('ArrowRight')) || touch.has('right')) - Number(pressed('KeyA') || (arrows && pressed('ArrowLeft')) || touch.has('left')),
-    brake: pressed('ShiftLeft', 'KeyX') || (arrows && pressed('ShiftRight')), boost: pressed('Space') || touch.has('boost') };
+  return { throttle: Number(pressed('KeyW') || (arrows && pressed('ArrowUp')) || held('throttle')) - Number(pressed('KeyS') || (arrows && pressed('ArrowDown')) || held('brake')),
+    steer: Number(pressed('KeyD') || (arrows && pressed('ArrowRight')) || held('right')) - Number(pressed('KeyA') || (arrows && pressed('ArrowLeft')) || held('left')),
+    brake: pressed('ShiftLeft', 'KeyX') || (arrows && pressed('ShiftRight')) || held('drift'), boost: pressed('Space') || held('boost') };
 }
 window.addEventListener('keydown', event => {
   if ((event.target as HTMLElement).matches('input, select, textarea')) return;
@@ -311,11 +324,7 @@ window.addEventListener('keyup', event => keys.delete(event.code));
 function blur() { keys.clear(); touch.clear(); if (mode === 'online') network.send({ type: 'input', input: { ...NO_INPUT } }); else if (screen === 'racing' || screen === 'countdown') pause(); }
 window.addEventListener('blur', blur);
 document.addEventListener('visibilitychange', () => { if (document.hidden) blur(); });
-document.querySelectorAll<HTMLElement>('[data-control]').forEach(button => {
-  button.onpointerdown = event => { event.preventDefault(); button.setPointerCapture(event.pointerId); touch.add(button.dataset.control!); button.classList.add('pressed'); };
-  const release = () => { touch.delete(button.dataset.control!); button.classList.remove('pressed'); };
-  button.onpointerup = release; button.onpointercancel = release; button.onlostpointercapture = release;
-});
+window.addEventListener('pagehide', blur);
 
 function teamScore() {
   const order = raceOrder(cars);
