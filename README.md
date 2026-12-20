@@ -1,6 +1,6 @@
 # Ignition — Recharged
 
-A playable, original low-poly browser racer inspired by **Ignition (1996)**. Tiny vehicles, chunky scenery, drifts, rechargeable nitro, and a healthy disregard for sensible driving.
+A playable, original low-poly browser racer inspired by **Ignition (1997)**. Tiny vehicles, chunky scenery, drifts, rechargeable nitro, and a healthy disregard for sensible driving.
 
 ## Play in your browser
 
@@ -118,8 +118,8 @@ docker run --rm -p 3001:3001 ignition-recharged
 
 ## Included
 
-- Three tracks: Copper Canyon, Alpine Rush, Dockside Dash.
-- Three vehicles with different speed, handling, acceleration, and mass: Dust Devil, The Enforcer, School’s Out.
+- Seven circuits: Moosejaw Falls, Gold Rush, Snake Island, Lost Ruins, Yodel Peaks, Cape Thor and Tokyo Bullet. The first five follow the main routes in the [period track guides](https://www.bobulous.org.uk/ignition/tracks.html); Cape Thor and Tokyo Bullet are interpretations of their descriptions.
+- All eleven vehicles are available in quick race, with original low-poly models and individual acceleration, cornering, grip and mass. Top speed, turbo speed and recharge time use the [period vehicle guide](https://www.bobulous.org.uk/ignition/cars.html).
 - Flat-shaded 3D scenery, shadows, trackside props, and dust / nitro particles.
 - Keyboard steering, handbrake drift, rechargeable boost, off-road slowdown, and car collisions.
 - Three-lap races, ordered checkpoints, timing, live minimap, team scoring, and results.

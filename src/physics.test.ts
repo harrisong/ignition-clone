@@ -41,6 +41,21 @@ describe('arcade racing simulation', () => {
     expect(car.boost).toBeLessThanOrEqual(1);
   });
 
+  it('keeps both decks of the Moosejaw crossing independent', () => {
+    const track = new Track(TRACKS.find(t => t.id === 'falls')!);
+    const crossing = track.samples.filter(p => Math.hypot(p.x - 57, p.z + 56) < 1);
+    const upper = crossing.find(p => p.y > 8)!, lower = crossing.find(p => p.y < 1)!;
+    const cars = [upper, lower].map((p, i) => {
+      const car = new Car(VEHICLES[i], i);
+      car.progress = track.samples.indexOf(p) / track.count; car.respawn(track);
+      const nearest = track.nearest(57, -56, car.progress);
+      expect(nearest.y).toBeCloseTo(p.y, 0);
+      return car;
+    });
+    const positions = cars.map(c => [c.x, c.z]); collideCars(cars);
+    expect(cars.map(c => [c.x, c.z])).toEqual(positions);
+  });
+
   it('right steering turns clockwise from above, and reverses when backing up', () => {
     const track = new Track(TRACKS[0]), car = new Car(VEHICLES[0], 0, true);
     car.reset(track); car.heading = 0; car.vx = 0; car.vz = 20;
@@ -54,7 +69,7 @@ describe('arcade racing simulation', () => {
   it.each(TRACKS)('AI can complete all three laps of $name with vehicle collisions', definition => {
     const track = new Track(definition), cars = createGrid(track, VEHICLES[0], VEHICLES[1]);
     let time = 0;
-    for (let tick = 0; tick < 60 * 150 && !cars.every(car => car.finished); tick++) {
+    for (let tick = 0; tick < 60 * 300 && !cars.every(car => car.finished); tick++) {
       time += 1 / 60;
       cars.forEach(car => stepCar(car, aiInput(car, track), track, 1 / 60, time));
       collideCars(cars);

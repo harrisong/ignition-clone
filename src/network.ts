@@ -3,7 +3,7 @@ import { OnlineRace, validTrack, validVehicle } from './online-race';
 import type { ClientMessage, ConnectRequest, HostMessage, RoomInfo } from './protocol';
 
 type Command = ClientMessage | Extract<ConnectRequest, { type: 'join' }>;
-const APP_ID = import.meta.env.VITE_TRYSTERO_APP_ID || 'tplaw/ignition-recharged/webrtc-v1';
+const APP_ID = import.meta.env.VITE_TRYSTERO_APP_ID || 'tplaw/ignition-recharged/webrtc-v2';
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const cancelled = () => new DOMException('Connection cancelled.', 'AbortError');
 

@@ -1,6 +1,6 @@
 import './style.css';
 import { GameAudio } from './audio';
-import { LAPS, OPPONENT_NAMES, TRACKS, VEHICLES, type VehicleId } from './config';
+import { LAPS, OPPONENT_NAMES, TRACKS, VEHICLES } from './config';
 import { Multiplayer } from './network';
 import { aiInput, angleDelta, collideCars, createGrid, NO_INPUT, raceOrder, stepCar, type Car, type Input } from './physics';
 import type { CarState, RoomInfo, HostMessage } from './protocol';
@@ -23,20 +23,6 @@ const icon = (name: string, size = 20) => {
   return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name] || paths.arrow}</svg>`;
 };
 
-function carArt(id: VehicleId) {
-  const color = id === 'buggy' ? '#e4f451' : id === 'police' ? '#e9ede6' : '#f3b344';
-  return `<svg viewBox="0 0 180 100" aria-hidden="true" class="car-art">
-    <ellipse cx="91" cy="78" rx="67" ry="13" fill="#080d0d" opacity=".3"/>
-    <path d="m29 55 79-22 46 23-78 24Z" fill="#273236"/>
-    <g fill="#151e21" stroke="#75807a" stroke-width="3"><ellipse cx="46" cy="65" rx="10" ry="13" transform="rotate(-18 46 65)"/><ellipse cx="118" cy="47" rx="10" ry="13" transform="rotate(-18 118 47)"/><ellipse cx="135" cy="68" rx="10" ry="13" transform="rotate(-18 135 68)"/><ellipse cx="77" cy="82" rx="10" ry="13" transform="rotate(-18 77 82)"/></g>
-    <path d="m29 45 79-22 46 23-78 24Z" fill="${color}"/><path d="m29 45 47 25v12L29 57Z" fill="${color}" opacity=".65"/><path d="m76 70 78-24v12L76 82Z" fill="${color}" opacity=".85"/>
-    ${id === 'bus' ? `<path d="M42 42V15l61-18 33 18v29L76 63Z" fill="${color}"/><path d="m47 19 27 14v18L47 37Z" fill="#2c4750"/><path d="m80 34 50-15v17L80 51Z" fill="#34515b"/><path d="m42 15 61-18 33 18-60 18Z" fill="#ffcf75"/><path d="M90 31v16m13-20v16m13-20v16" stroke="${color}" stroke-width="4"/>` : `<path d="m57 40 34-10 31 16-35 12Z" fill="#2f464c"/><path d="m58 40 6-17 32-9 20 12 6 20-35 12Z" fill="#344e53"/><path d="m64 23 32-9 20 12-33 9Z" fill="${color}"/><path d="m83 35 4 23m-29-18 29 18 35-12" fill="none" stroke="${color}" stroke-width="3"/>`}
-    ${id === 'police' ? '<path d="m79 23 12-3 7 4-12 4Z" fill="#ff6659"/><path d="m91 20 10-3 7 4-10 3Z" fill="#61bffa"/>' : ''}
-    ${id === 'buggy' ? '<path d="m24 39 35-10 10 5-36 12Z" fill="#edf88d"/><path d="m116 46 7-2 18 10-7 2Z" fill="#3c4940"/>' : ''}
-    <path d="m82 71 12-3v4l-12 3m53-19 12-4v4l-12 4" fill="#ffefbd"/>
-  </svg>`;
-}
-
 $('#app').innerHTML = `
   <div class="grain" aria-hidden="true"></div>
   <header class="masthead">
@@ -49,18 +35,19 @@ $('#app').innerHTML = `
     <section class="intro">
       <div class="eyebrow"><span class="tiny-checker"></span> MINIATURE MOTORSPORT. MAXIMUM MAYHEM.</div>
       <h1>SMALL CARS.<br>BIG <em>CHAOS.</em></h1>
-      <p class="intro-copy">The arcade spirit of ’96. A fresh tank of fuel.<br>Pick your ride. Find your line. Floor it.</p>
+      <p class="intro-copy">The arcade spirit of ’97. A fresh tank of fuel.<br>Pick your ride. Find your line. Floor it.</p>
       <div class="mode-picker" role="group" aria-label="Game mode"><button data-mode="solo" class="selected">${icon('flag', 15)} SOLO</button><button data-mode="local">${icon('people', 16)} LOCAL CO-OP</button><button data-mode="online">${icon('globe', 15)} ONLINE</button></div>
       <p id="mode-description" class="mode-description">You, five rivals, and a very questionable speed limit.</p>
-      <section class="track-picker" aria-label="Track selection"><div class="section-label">01 <span>/</span> PICK YOUR PLAYGROUND</div><div class="track-select-row"><button class="round-button" id="previous-track" aria-label="Previous track">‹</button><div><h2 id="track-name">COPPER CANYON</h2><span id="track-difficulty">ROOKIE FRIENDLY</span><span class="track-divider">/</span><span>3 LAPS</span></div><button class="round-button" id="next-track" aria-label="Next track">›</button></div><div class="track-dots">${TRACKS.map((_, i) => `<button data-track="${i}" aria-label="Select ${TRACKS[i].name}" class="${i === 0 ? 'selected' : ''}"></button>`).join('')}</div></section>
+      <section class="track-picker" aria-label="Track selection"><div class="section-label">01 <span>/</span> PICK YOUR PLAYGROUND</div><div class="track-select-row"><button class="round-button" id="previous-track" aria-label="Previous track">‹</button><div><h2 id="track-name">${TRACKS[0].name}</h2><span id="track-difficulty">${TRACKS[0].difficulty}</span><span class="track-divider">/</span><span>3 LAPS</span></div><button class="round-button" id="next-track" aria-label="Next track">›</button></div><div class="track-dots">${TRACKS.map((_, i) => `<button data-track="${i}" aria-label="Select ${TRACKS[i].name}" class="${i === 0 ? 'selected' : ''}"></button>`).join('')}</div></section>
     </section>
-    <aside class="world-caption"><div class="coordinates">35°12′ N &nbsp; 111°39′ W</div><div class="world-track"><span id="track-number">01</span><div>THE CIRCUIT<br><strong id="world-track-name">COPPER CANYON</strong></div></div><div class="world-tag" id="world-tag">DUST, DRIFTS & DANGEROUS IDEAS</div></aside>
+    <aside class="world-caption"><div class="coordinates">${TRACKS[0].location}</div><div class="world-track"><span id="track-number">01</span><div>THE CIRCUIT<br><strong id="world-track-name">${TRACKS[0].name}</strong></div></div><div class="world-tag" id="world-tag">${TRACKS[0].tag}</div></aside>
     <div class="scene-note"><span class="dot"></span> BUILT SMALL. DRIVEN HARD.<span class="scene-note-line"></span><span>↙ 3D TRACK PREVIEW</span></div>
     <section class="setup-bar">
-      <div class="garage"><div class="garage-heading"><div class="section-label">02 <span>/</span> PICK YOUR TROUBLE</div><label id="p2-select-label" hidden>P2 <select id="p2-vehicle" aria-label="Player two vehicle">${VEHICLES.map(v => `<option value="${v.id}" ${v.id === 'police' ? 'selected' : ''}>${v.name}</option>`).join('')}</select></label><span class="garage-hint" id="garage-hint">THREE RIDES. ZERO SENSIBLE CHOICES.</span></div><div class="vehicle-grid">${VEHICLES.map((v, i) => `<button class="vehicle-card ${i === 0 ? 'selected' : ''}" data-vehicle="${i}" aria-pressed="${i === 0}"><span class="vehicle-number">0${i + 1}</span><span class="selected-dot"></span>${carArt(v.id)}<div class="vehicle-details"><h3>${v.name}</h3><span>${['THE ALL-ROUNDER', 'THE SPEED FREAK', 'THE HEAVY HITTER'][i]}</span></div><div class="vehicle-stats" aria-label="Speed ${v.stats[0]} out of 5, handling ${v.stats[1]} out of 5"><span>SPD</span>${Array.from({ length: 5 }, (_, j) => `<i class="${j < v.stats[0] ? 'filled' : ''}"></i>`).join('')}<span>HDL</span>${Array.from({ length: 5 }, (_, j) => `<i class="${j < v.stats[1] ? 'filled' : ''}"></i>`).join('')}</div></button>`).join('')}</div></div>
+      <div class="garage"><div class="garage-heading"><div class="section-label">02 <span>/</span> PICK YOUR TROUBLE</div><label id="p2-select-label" hidden>P2 <select id="p2-vehicle" aria-label="Player two vehicle">${VEHICLES.map(v => `<option value="${v.id}" ${v.id === 'police' ? 'selected' : ''}>${v.name}</option>`).join('')}</select></label><span class="garage-hint" id="garage-hint">11 RIDES</span><div class="garage-arrows"><button id="garage-back" aria-label="Previous vehicles">‹</button><button id="garage-next" aria-label="More vehicles">›</button></div></div>
+      <div class="vehicle-grid">${VEHICLES.map((v, i) => `<button class="vehicle-card ${i === 0 ? 'selected' : ''}" data-vehicle="${i}" aria-pressed="${i === 0}"><span class="vehicle-number">${String(i + 1).padStart(2, '0')}</span><span class="selected-dot"></span><img class="car-art" alt=""><div class="vehicle-details"><h3>${v.name}</h3><span>${v.subtitle}</span></div><div class="vehicle-stats" aria-label="Speed ${v.stats[0]} out of 5, handling ${v.stats[1]} out of 5"><span>SPD</span>${Array.from({ length: 5 }, (_, j) => `<i class="${j < v.stats[0] ? 'filled' : ''}"></i>`).join('')}<span>HDL</span>${Array.from({ length: 5 }, (_, j) => `<i class="${j < v.stats[1] ? 'filled' : ''}"></i>`).join('')}</div></button>`).join('')}</div></div>
       <div class="launch"><div class="launch-eyebrow"><i></i><span id="launch-label">6 DRIVERS. 3 LAPS. ALL IN.</span></div><button class="primary-button start-button" id="start"><span>LET’S RACE</span>${icon('arrow', 30)}</button><span class="launch-hint" id="launch-hint">HIT <kbd>ENTER</kbd> TO MAKE SOME NOISE</span></div>
     </section>
-    <footer><span>INSPIRED BY 1996. <strong>RECHARGED FOR TODAY.</strong></span><span class="footer-controls"><kbd>W A S D</kbd> DRIVE <span>·</span> <kbd>SPACE</kbd> BOOST <span>·</span> <kbd>SHIFT</kbd> DRIFT</span><span>V. 0.1 <span class="footer-cross">✳</span> A LITTLE OLD-SCHOOL.</span></footer>
+    <footer><span>INSPIRED BY 1997. <strong>RECHARGED FOR TODAY.</strong></span><span class="footer-controls"><kbd>W A S D</kbd> DRIVE <span>·</span> <kbd>SPACE</kbd> BOOST <span>·</span> <kbd>SHIFT</kbd> DRIFT</span></footer>
   </main>
   <section id="race-ui" hidden aria-label="Race heads-up display">
     <div class="race-top"><button class="race-logo" id="race-home">ϟ IGNITION</button><div class="race-timer"><span>RACE TIME</span><strong id="race-time">00:00.00</strong></div><button class="icon-button" id="pause" aria-label="Pause race">${icon('pause')}</button></div>
@@ -92,7 +79,11 @@ const keys = new Set<string>(), touch = new Set<string>();
 const audio = new GameAudio(), network = new Multiplayer();
 const dialog = $<HTMLDialogElement>('#modal');
 let scene: GameScene;
-try { scene = new GameScene($('#scene-container')); scene.loadTrack(track, VEHICLES[0]); }
+try {
+  scene = new GameScene($('#scene-container'));
+  scene.garagePortraits(VEHICLES).forEach((src, i) => { $<HTMLImageElement>(`[data-vehicle="${i}"] img`).src = src; });
+  scene.loadTrack(track, VEHICLES[0]);
+}
 catch (error) {
   $('#scene-container').innerHTML = '<div class="graphics-error"><h2>LET’S GET YOU ON TRACK.</h2><p>This game needs WebGL. Enable hardware acceleration in your browser and reload.</p></div>';
   $('#start').setAttribute('disabled', '');
@@ -102,7 +93,7 @@ catch (error) {
 interface Best { track: string; vehicle: string; mode: Mode; time: number; lap: number; }
 function readBests(): Best[] {
   try {
-    const value = JSON.parse(localStorage.getItem('ignition-bests') || '[]');
+    const value = JSON.parse(localStorage.getItem('ignition-bests-v2') || '[]');
     return Array.isArray(value) ? value.filter(v => v && Number.isFinite(v.time) && Number.isFinite(v.lap) && typeof v.track === 'string' && typeof v.vehicle === 'string' && ['solo', 'local', 'online'].includes(v.mode)) : [];
   } catch { return []; }
 }
@@ -132,13 +123,16 @@ function selectTrack(index: number, fromHost = false) {
   $('#track-name').textContent = $('#world-track-name').textContent = definition.name;
   $('#track-difficulty').textContent = definition.difficulty; $('#world-tag').textContent = definition.tag;
   $('#track-number').textContent = `0${trackIndex + 1}`;
-  $('.coordinates').textContent = ['35°12′ N   111°39′ W', '46°35′ N   007°57′ E', '51°55′ N   004°28′ E'][trackIndex];
+  $('.coordinates').textContent = definition.location;
   document.querySelectorAll<HTMLElement>('[data-track]').forEach((el, i) => el.classList.toggle('selected', i === trackIndex));
   scene?.loadTrack(track, VEHICLES[vehicleIndex]);
   if (room && !fromHost) network.send({ type: 'configure', track: definition.id });
 }
 $('#previous-track').onclick = () => selectTrack(trackIndex - 1);
 $('#next-track').onclick = () => selectTrack(trackIndex + 1);
+const garage = $('.vehicle-grid');
+$('#garage-back').onclick = () => garage.scrollBy({ left: -garage.clientWidth, behavior: 'smooth' });
+$('#garage-next').onclick = () => garage.scrollBy({ left: garage.clientWidth, behavior: 'smooth' });
 document.querySelectorAll<HTMLElement>('[data-track]').forEach(el => el.onclick = () => selectTrack(Number(el.dataset.track)));
 document.querySelectorAll<HTMLElement>('[data-vehicle]').forEach(el => el.onclick = () => {
   vehicleIndex = Number(el.dataset.vehicle);
@@ -339,7 +333,7 @@ function finishRace() {
     const lap = Math.min(player.bestLap, existing?.lap ?? Infinity);
     if (existing) { existing.time = Math.min(existing.time, player.finishTime); existing.lap = lap; }
     else bests.push({ track: track.definition.id, vehicle: player.vehicle.name, mode, time: player.finishTime, lap });
-    try { localStorage.setItem('ignition-bests', JSON.stringify(bests)); } catch { /* Race still works with storage disabled. */ }
+    try { localStorage.setItem('ignition-bests-v2', JSON.stringify(bests)); } catch { /* Race still works with storage disabled. */ }
   }
   const teams = teamScore(), teamPosition = teams.findIndex(t => t.team === 2) + 1;
   openModal('results', `<div class="section-label">${newBest ? '✳ NEW PERSONAL BEST. NICE WORK.' : 'CHECKERED FLAG. UNCHECKED ENTHUSIASM.'}</div><h2>${mode !== 'solo' ? teamPosition === 1 ? 'TEAMWORK.<br>DREAM WORK.' : 'BETTER TOGETHER.' : position === 1 ? 'SMALL CAR.<br>BIG WIN.' : 'THAT WAS<br>A GOOD RUN.'}</h2><p>${track.definition.name} · ${LAPS} LAPS ${mode !== 'solo' ? `· TEAM IGNITION FINISHED #${teamPosition}` : ''}</p><div class="result-stats"><div><span>YOUR POSITION</span><strong>${position}<small> / 6</small></strong></div><div><span>RACE TIME</span><strong>${player.finished ? formatTime(player.finishTime) : 'DNF'}</strong></div><div><span>BEST LAP</span><strong>${formatTime(player.bestLap)}</strong></div></div>${mode !== 'solo' ? `<div class="team-result">${teams.map(t => `<span class="${t.team === 2 ? 'our-team' : ''}">${['DUST BUSTERS', 'ROAD RUNNERS', 'TEAM IGNITION'][t.team]} <strong>${t.score} PTS</strong></span>`).join('')}</div>` : ''}<div class="finish-order">${order.map((car, i) => `<div class="${car.isPlayer ? 'you' : ''}"><span>0${i + 1}</span><strong>${driverName(car)}</strong><span>${car.vehicle.name}</span><span>${car.finished ? formatTime(car.finishTime) : `LAP ${Math.min(car.lap, LAPS)}`}</span></div>`).join('')}</div><div class="result-actions"><button class="primary-button" id="race-again" ${mode === 'online' && onlineSlot !== room?.host ? 'disabled' : ''}>${mode === 'online' && onlineSlot !== room?.host ? 'WAITING FOR HOST' : 'ONE MORE ROUND'} ${icon('arrow')}</button><button class="text-button" id="result-home">BACK TO GARAGE</button></div>`);
@@ -349,10 +343,11 @@ function finishRace() {
 
 const mapCanvas = $<HTMLCanvasElement>('#minimap'), mapContext = mapCanvas.getContext('2d')!;
 function drawMinimap() {
-  const ctx = mapContext; ctx.clearRect(0, 0, 300, 190); ctx.save(); ctx.translate(150, 96); ctx.scale(0.86, 0.86);
+  const scale = Math.min(146 / track.extentX, 91 / track.extentZ);
+  const ctx = mapContext; ctx.clearRect(0, 0, 300, 190); ctx.save(); ctx.translate(150, 95); ctx.scale(scale, scale);
   ctx.beginPath(); track.samples.forEach((p, i) => { if (i === 0) ctx.moveTo(p.x, p.z); else ctx.lineTo(p.x, p.z); }); ctx.closePath();
-  ctx.strokeStyle = '#61706d'; ctx.lineWidth = 10; ctx.stroke(); ctx.strokeStyle = '#273735'; ctx.lineWidth = 6; ctx.stroke();
-  cars.forEach(car => { ctx.beginPath(); ctx.arc(car.x, car.z, car.isPlayer ? 4.7 : 3, 0, Math.PI * 2); ctx.fillStyle = car.isPlayer ? car.grid === 4 ? '#e4f451' : '#77ded8' : '#f0e9d2'; ctx.fill(); });
+  ctx.strokeStyle = '#61706d'; ctx.lineWidth = 7 / scale; ctx.stroke(); ctx.strokeStyle = '#273735'; ctx.lineWidth = 4 / scale; ctx.stroke();
+  cars.forEach(car => { ctx.beginPath(); ctx.arc(car.x, car.z, (car.isPlayer ? 4.7 : 3) / scale, 0, Math.PI * 2); ctx.fillStyle = car.isPlayer ? car.grid === 4 ? '#e4f451' : '#77ded8' : '#f0e9d2'; ctx.fill(); });
   ctx.restore();
 }
 function updateHUD() {
