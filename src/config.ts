@@ -1,7 +1,7 @@
 import courseLines from './course-lines.json';
 
 export type VehicleId = 'buggy' | 'police' | 'bus' | 'evac' | 'redneck' | 'bug' | 'smoke' | 'banana' | 'monster' | 'vegas' | 'ignition';
-export type TrackId = 'canyon' | 'alpine' | 'harbor' | 'falls' | 'island' | 'ruins' | 'cape';
+export type TrackId = 'canyon' | 'alpine' | 'harbor' | 'falls' | 'island' | 'ruins' | 'cape' | 'hongkong';
 
 export interface Vehicle {
   id: VehicleId; name: string; subtitle: string; color: number;
@@ -49,6 +49,7 @@ export const SURFACES: Record<TrackId, [number, Surface][]> = {
   alpine: [[0,'snow'],[0.5,'dirt'],[0.61,'snow'],[0.76,'tarmac'],[0.87,'snow']],
   cape: [[0,'dirt'],[0.28,'snow'],[0.41,'cinder'],[0.67,'dirt'],[0.80,'tarmac']],
   harbor: [[0,'tarmac'],[0.80,'dirt'],[0.9,'tarmac']],
+  hongkong: [[0,'tarmac']],
 };
 
 export function surfaceAt(id: TrackId, progress: number): Surface {
@@ -57,7 +58,7 @@ export function surfaceAt(id: TrackId, progress: number): Surface {
   return sectors[0][1];
 }
 
-export type CrossingKind = 'train' | 'cart' | 'hovercraft' | 'boulder' | 'avalanche' | 'plane';
+export type CrossingKind = 'train' | 'cart' | 'hovercraft' | 'boulder' | 'avalanche' | 'plane' | 'tram';
 export const CROSSINGS: Record<TrackId, { node: number; kind: CrossingKind; period: number; length: number; width: number }> = {
   falls: { node:23, kind:'train', period:11, length:23, width:4.8 },
   canyon: { node:32, kind:'cart', period:7, length:7, width:4 },
@@ -66,6 +67,7 @@ export const CROSSINGS: Record<TrackId, { node: number; kind: CrossingKind; peri
   island: { node:5, kind:'hovercraft', period:12, length:12, width:6 },
   cape: { node:60, kind:'boulder', period:7, length:5, width:5 },
   harbor: { node:89, kind:'plane', period:13, length:15, width:9 },
+  hongkong: { node:4, kind:'tram', period:12, length:12, width:3.4 },
 };
 
 // Forks reference control points in driving order, so both roads share a lap position.
@@ -81,9 +83,10 @@ export const JUNCTIONS: Record<TrackId, Junction[]> = {
     { from:35,to:46,via:[[51,-91,24],[18,-66,22]],width:14 }],
   cape: [{ from:52,to:65,via:[[24,-133,33],[78,-92,59],[113,-63,45]],width:12 }],
   harbor: [{ from:86,to:98,via:[[-30,82,1],[-57,140,2],[-60,179,2]],width:18 }],
+  hongkong: [{ from:15,to:19,via:[[45,139,27],[12,149,22]],width:13 }],
 };
 // Resampled laps from the original game's public time-trial recordings (see README).
-const lines=courseLines as Record<TrackId,[number,number,number][]>;
+const lines=courseLines as Record<keyof typeof courseLines,[number,number,number][]>;
 export const TRACKS: TrackDefinition[] = [
   { id: 'falls', name: 'MOOSEJAW FALLS', location: 'CANADA', tag: 'RIVER VALLEY & FARM ROADS', difficulty: 'MIXED SURFACE', terrain: 0x73924e, rock: 0x715d49, road: 0x866643, accent: 0xd8b75a,
     points: lines.falls },
@@ -99,6 +102,9 @@ export const TRACKS: TrackDefinition[] = [
     points: lines.cape },
   { id: 'harbor', name: 'TOKYO BULLET', location: 'JAPAN', tag: 'NEON EXPRESSWAYS & WATERFRONT', difficulty: 'HIGH SPEED', terrain: 0x4c5963, rock: 0x36424a, road: 0x414958, accent: 0x64e0da,
     points: lines.harbor },
+  { id:'hongkong', name:'VICTORIA HARBOUR', location:'HONG KONG', tag:'TRAMLINES, HIGH-RISES & PEAK ROADS', difficulty:'HILLSIDE STREET CIRCUIT',
+    terrain:0x596552, rock:0x646464, road:0x444951, accent:0xec5354,
+    points:[[-135,-128,4],[-57,-140,5],[65,-139,5],[130,-126,5],[158,-84,5],[172,-28,6],[212,5,10],[228,48,15],[209,78,20],[152,72,25],[112,86,32],[121,121,38],[176,137,44],[169,165,49],[104,180,46],[62,149,36],[64,116,30],[42,100,26],[5,108,21],[-20,155,18],[-65,164,16],[-109,131,12],[-155,120,9],[-180,90,7],[-147,61,5],[-92,57,4],[-77,27,4],[-101,9,4],[-173,17,4],[-206,-9,5],[-209,-63,8],[-184,-99,6]] },
 ];
 
 export const LAPS = 3;

@@ -11,6 +11,7 @@ export class Car {
   roadHeight = 0;
   verticalSpeed = 0; previousHeight = 0;
   impactUntil = 0;
+  recoveryTime = 0;
   previousX = 0; previousZ = 0; previousHeading = 0;
 
   rememberPose() { this.previousX = this.x; this.previousZ = this.z; this.previousHeading = this.heading; this.previousHeight=this.roadHeight; }
@@ -40,6 +41,7 @@ export class Car {
     this.finishTime = this.lapStart = 0;
     this.lapTimes = []; this.bestLap = Infinity;
     this.impactUntil = 0;
+    this.recoveryTime = 0;
     this.rememberPose();
   }
 
@@ -48,6 +50,7 @@ export class Car {
     this.x = p.x; this.z = p.z;
     this.roadHeight = p.y;
     this.verticalSpeed=0;
+    this.recoveryTime=0;
     this.heading = Math.atan2(p.tx, p.tz);
     this.vx = this.vz = this.speed = 0;
     this.boost = Math.max(0, this.boost - 0.12);
@@ -101,9 +104,8 @@ export function stepCar(car: Car, input: Input, track: Track, dt: number, time: 
   car.rememberPose();
   if (car.finished) input = { ...NO_INPUT, throttle: 0 };
   const near = track.nearest(car.x, car.z, car.progress);
-  car.offRoad = !near.onRoad;
+  car.offRoad = !near.onRoad || car.roadHeight < near.y-2;
   const forwardX = Math.sin(car.heading), forwardZ = Math.cos(car.heading);
-  const forwardSpeed = car.vx * forwardX + car.vz * forwardZ;
   const crossing = track.crossing, hazard = CROSSINGS[track.definition.id];
   const dx = car.x - crossing.x, dz = car.z - crossing.z;
   if (!car.finished && time >= car.impactUntil && Math.abs(car.roadHeight - crossing.y) < 4 &&
@@ -111,7 +113,8 @@ export function stepCar(car: Car, input: Input, track: Track, dt: number, time: 
     Math.abs(-dx * crossing.tz + dz * crossing.tx - track.crossingOffset(time)) < hazard.length / 2 + 1.4) {
     car.impactUntil = time + 0.78; car.vx = car.vz = car.speed = 0; car.boosting = car.drifting = false;
   }
-  if (time < car.impactUntil) return;
+  if (time < car.impactUntil) input=NO_INPUT;
+  const forwardSpeed = car.vx * forwardX + car.vz * forwardZ;
   car.boosting = input.boost && car.boost > 0.015 && forwardSpeed > 3 && input.throttle > 0;
   car.boost = clamp(car.boost + (car.boosting ? -0.6 : 1 / car.vehicle.recharge) * dt, 0, 1);
   const maxSpeed = (car.boosting ? car.vehicle.turboSpeed : car.vehicle.speed) * (car.offRoad ? 0.48 : 1);
@@ -137,11 +140,6 @@ export function stepCar(car: Car, input: Input, track: Track, dt: number, time: 
   car.x += car.vx * dt; car.z += car.vz * dt;
   car.speed = car.vx * Math.sin(car.heading) + car.vz * Math.cos(car.heading);
   const next = track.nearest(car.x, car.z, car.progress);
-  // Carry vertical momentum off crests instead of gluing the car to a falling deck.
-  car.verticalSpeed -= 33 * dt;
-  const airborneHeight = car.roadHeight + car.verticalSpeed * dt;
-  if (airborneHeight <= next.y) car.verticalSpeed = clamp((next.y-car.roadHeight)/dt,-24,22);
-  car.roadHeight = Math.max(next.y,airborneHeight);
   // Soft outer barrier keeps the action on the island.
   if (next.distance > next.width / 2 + 11) {
     const dx = (car.x - next.x) / next.distance, dz = (car.z - next.z) / next.distance;
@@ -150,7 +148,23 @@ export function stepCar(car: Car, input: Input, track: Track, dt: number, time: 
     const impact = car.vx * dx + car.vz * dz;
     if (impact > 0) { car.vx -= dx * impact * 1.45; car.vz -= dz * impact * 1.45; }
   }
-  updateProgress(car, next.progress, time);
+  const travel=Math.hypot(car.x-car.previousX,car.z-car.previousZ);
+  const climb=0.55+travel*Math.max(Math.abs(near.slope),Math.abs(next.slope));
+  const floor=track.supportHeight(car.x,car.z,car.roadHeight+climb);
+  car.verticalSpeed -= 33 * dt;
+  const airborneHeight=car.roadHeight+car.verticalSpeed*dt;
+  if(airborneHeight<=floor) car.verticalSpeed=clamp((floor-car.roadHeight)/dt,-24,22);
+  car.roadHeight=Math.max(floor,airborneHeight);
+  if(car.roadHeight < -5) { car.respawn(track); return; }
+  if(car.roadHeight >= next.y-2) {
+    car.recoveryTime=0;
+    updateProgress(car,next.progress,time);
+  } else if(car.roadHeight<=floor+0.1) {
+    // Once stranded below the racing line, return to the last valid route
+    // position. Landing on a different deck must never award a shortcut lap.
+    car.recoveryTime+=dt;
+    if(car.recoveryTime>=1.25) car.respawn(track);
+  }
 }
 
 export function collideCars(cars: Car[]) {

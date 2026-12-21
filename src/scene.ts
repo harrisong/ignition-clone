@@ -70,7 +70,7 @@ function shell(parent: THREE.Group, color: number, floor: number, sections: [num
 }
 
 function roadWheel(parent: THREE.Group, radius: number, tread: number, x: number, z: number, alloy: number) {
-  const part=new THREE.Group(); part.position.set(x,radius,z); part.rotation.z=-Math.sign(x)*Math.PI/2; parent.add(part);
+  const part=new THREE.Group(); part.rotation.z=-Math.sign(x)*Math.PI/2;
   const profile=[[0.45,-0.49],[0.78,-0.5],[0.93,-0.43],[0.99,-0.26],[1,-0.05],[0.985,0],[1,0.05],[0.99,0.26],[0.93,0.43],[0.78,0.5],[0.45,0.49]];
   const tyre=new THREE.Mesh(new THREE.LatheGeometry(profile.map(([r,y])=>new THREE.Vector2(r*radius,y*tread)),24),material(0x242422)); part.add(tyre);
   cylinder(part,radius*0.58,radius*0.56,tread*1.02,alloy,0,0,0,20);
@@ -80,6 +80,12 @@ function roadWheel(parent: THREE.Group, radius: number, tread: number, x: number
     box(part,radius*0.15,0.05,radius*0.38,alloy,Math.sin(a)*radius*0.29,tread*0.55,Math.cos(a)*radius*0.29).rotation.y=a;
   }
   cylinder(part,radius*0.16,radius*0.19,0.09,alloy,0,tread*0.56,0,14);
+  for(let lug=0;lug<14;lug++) {
+    const angle=lug*Math.PI/7;
+    box(part,0.07,tread*0.78,0.04,0x343636,Math.sin(angle)*radius,0,Math.cos(angle)*radius).rotation.y=angle;
+  }
+  const axle=new THREE.Group(); axle.add(part); bakeBody(axle);
+  axle.name='axle'; axle.position.set(x,radius,z); parent.add(axle);
 }
 
 // Paint, rubber and glass retain their own finish. Bake the fixed parts so the
@@ -182,10 +188,6 @@ export function buildCar(id: VehicleId, color: number): THREE.Group {
       }
     }
   }
-  for (const x of [-width / 2, width / 2]) for (const z of id === 'smoke' ? [-2.83, -1.34, 2.45] : [-length * 0.31, length * 0.31]) {
-    const tread = id === 'monster' ? 1.0 : 0.61;
-    roadWheel(group,wheelSize,tread,x,z,chrome);
-  }
   for (const x of [-width * 0.32, width * 0.32]) {
     if (curved || id==='buggy' || id==='evac') {
       cylinder(body,0.27,0.3,0.16,chrome,x,1.43,half,18).rotation.x=Math.PI/2;
@@ -202,6 +204,9 @@ export function buildCar(id: VehicleId, color: number): THREE.Group {
     if (id!=='bus' && id!=='smoke') box(body,0.085,0.1,0.42,chrome,side*width*0.48,1.59,-0.37);
   }
   bakeBody(group);
+  for (const x of [-width / 2, width / 2]) for (const z of id === 'smoke' ? [-2.83, -1.34, 2.45] : [-length * 0.31, length * 0.31]) {
+    roadWheel(group,wheelSize,id==='monster'?1.0:0.61,x,z,chrome);
+  }
   const flame = new THREE.Group(); flame.name = 'flame';
   const cone = new THREE.Mesh(new THREE.ConeGeometry(0.85, 3.4, 5), new THREE.MeshBasicMaterial({ color: 0x83f3ee }));
   cone.rotation.x = -Math.PI / 2; cone.position.set(0, 1.1, -length / 2 - 1.5); flame.add(cone);
@@ -384,8 +389,9 @@ export class GameScene {
     this.carMeshes = [];
     this.particles.forEach(p => { p.life = 0; p.mesh.visible = false; });
     const def = track.definition;
-    this.light.color.set(def.id === 'harbor' ? 0xc5e6ff : 0xffe1ac);
-    this.light.intensity=def.id==='harbor'?1.35:3.0;
+    const dusk=def.id==='hongkong';
+    this.light.color.set(def.id === 'harbor' ? 0xc5e6ff : dusk ? 0xffc89c : 0xffe1ac);
+    this.light.intensity=def.id==='harbor'?1.35:dusk?2.3:3.0;
     this.skyLight.intensity=def.id==='harbor'?1.3:2.1;
     const rand = randomGenerator(138 + def.id.length);
     const radiusX = track.extentX * 1.42, radiusZ = track.extentZ * 1.42;
@@ -405,7 +411,7 @@ export class GameScene {
       this.world.add(ribbon(section,ROAD_WIDTH,0.26,surfaceColors[deck],false,deck)); first=i;
     }
     for (const b of track.branches) {
-      const surface = def.id==='ruins'?'wood':def.id==='alpine'?'snow':def.id==='harbor'?'tarmac':'dirt';
+      const surface = def.id==='ruins'?'wood':def.id==='alpine'?'snow':def.id==='harbor'||dusk?'tarmac':'dirt';
       this.world.add(ribbon(b.samples,b.width,0.34,surfaceColors[surface],false,surface));
     }
     const segments = Math.floor(track.length / 14);
@@ -481,12 +487,12 @@ export class GameScene {
         box(prop, 2.4, 3.0, 0.1, 0xe0d8b7, 0, 1.5, 4.52);
         cylinder(prop,1.4,1.5,5.4,0xb7a792,4.6,2.7,-1.4,18);
         cylinder(prop,0.2,1.55,1.4,0x8b918a,4.6,6.1,-1.4,18);
-      } else if (def.id === 'alpine' || def.id === 'falls') {
+      } else if (def.id === 'alpine' || def.id === 'falls' || (dusk && z>76)) {
         cylinder(prop, 0.6, 0.8, 5, 0x635348, 0, 2.5, 0);
         const seed=rand()*6;
         detailedProp(prop,pineBoughs(4.2,seed),0x739459,'forest');
         if (def.id==='alpine') { const snow=detailedProp(prop,pineBoughs(3.7,seed),0xe3e8e0,'snow'); snow.scale.setScalar(0.72); snow.position.y=3.25; }
-      } else if (def.id === 'harbor') {
+      } else if (def.id === 'harbor' || dusk) {
         const height = 5 + rand() * 13;
         detailedProp(prop,new THREE.BoxGeometry(7,height,11),0x88929c,'masonry').position.y=height/2;
         for (let floor=2;floor<height;floor+=2.8) for(const side of [-1,1]) for(let bay=-1;bay<=1;bay++) box(prop,0.12,1.05,1.9,(floor+bay)%3<1?0x403f3b:0xffc464,side*3.53,floor,bay*3.1);
@@ -543,7 +549,7 @@ export class GameScene {
       const t=i/segments, p=track.at(t), q=track.at((i+1)/segments);
       const bridge=p.y-ground(p.x,p.z)>4.5;
       const farm=id==='falls' && (t>0.85 || (t>0.11 && t<0.22));
-      const town=id==='harbor' || (id==='canyon' && t>0.90);
+      const town=id==='harbor' || (id==='hongkong' && p.z<70) || (id==='canyon' && t>0.90);
       if(!bridge && !farm && !town) continue;
       if(track.branches.some(b=>Math.abs(b.start-t)<0.012 || Math.abs(b.end-t)<0.012)) continue;
       for(const side of [-1,1]) {
@@ -602,6 +608,41 @@ export class GameScene {
 
   private addLandmarks(track: Track, ground: (x:number,z:number)=>number) {
     const id=track.definition.id;
+    if(id==='hongkong') {
+      // Central's waterfront: a green-and-white ferry, the observation wheel,
+      // and the triangular bracing of the Bank of China Tower inland.
+      const ferry=new THREE.Group(); ferry.position.set(-97,-5,-177); ferry.rotation.y=1.25;
+      shell(ferry,0x285b49,0,[[-18,1.4,2],[-14,7,3],[0,8,3],[14,7,3],[18,1.4,2]],0.65);
+      panel(ferry,6.8,2.4,24,0xe9e1c9,4,0,0.45); panel(ferry,7.5,0.35,26,0x37674f,5.45,0,0.16);
+      for(const side of [-1,1]) for(let z=-9;z<=9;z+=3) box(ferry,0.12,1.45,2.1,0x324a50,side*3.42,4.1,z);
+      cylinder(ferry,0.85,1.05,2.2,0x374544,0,6.5,0,14); this.world.add(ferry);
+
+      const wheel=new THREE.Group(); wheel.position.set(-43,-4.9,-163);
+      box(wheel,20,1.2,8,0x858577,0,0.6,0);
+      const centre=new THREE.Vector3(0,15,0);
+      for(const side of [-1,1]) beam(wheel,new THREE.Vector3(side*5.4,1,2.5),centre,0.55,0.55,0xd7d6bb);
+      for(let i=0;i<16;i++) {
+        const a=i*Math.PI/8, b=(i+1)*Math.PI/8;
+        const rim=new THREE.Vector3(12*Math.cos(a),15+12*Math.sin(a),0);
+        beam(wheel,centre,rim,0.17,0.17,0xe6deca);
+        beam(wheel,rim,new THREE.Vector3(12*Math.cos(b),15+12*Math.sin(b),0),0.4,0.4,0xdcdac3);
+        box(wheel,1.6,1.5,1.55,0xb53332,rim.x,rim.y-0.9,rim.z);
+      }
+      this.world.add(wheel);
+
+      const tower=new THREE.Group(); tower.position.set(8,ground(8,-60),-60);
+      for(let tier=0;tier<3;tier++) {
+        const width=14-tier*3, x=-tier*1.5, bottom=tier*12;
+        box(tower,width,12,12,0x567481,x,bottom+6,0);
+        for(const side of [-1,1]) beam(tower,new THREE.Vector3(x-side*width/2,bottom,6.1),new THREE.Vector3(x+side*width/2,bottom+12,6.1),0.34,0.34,0xd2d7ce);
+      }
+      cylinder(tower,0.12,0.24,8,0xc3c5bc,-3,40,1,8);this.world.add(tower);
+      for(const [x,z,label] of [[-123,-110,'中環  CENTRAL'],[136,-107,'灣仔  WAN CHAI'],[103,158,'山頂  THE PEAK']] as const) {
+        const sign=textSign(label,'#28604a','#f2efdb',15,3.5); sign.position.set(x,ground(x,z)+5,z);
+        for(const side of [-6,6]) box(this.world,0.28,5.6,0.28,0x858e88,x+side,sign.position.y-2.6,z);
+        this.world.add(sign);
+      }
+    }
     if (id==='falls' || id==='ruins') {
       const x=id==='falls'?-80:8, z=id==='falls'?-14:63;
       const lip=9, pool=-4.9;
@@ -666,9 +707,19 @@ export class GameScene {
     const crossing = new THREE.Group(); crossing.position.set(p.x,p.y+0.39,p.z);
     crossing.rotation.y = Math.atan2(-p.tz,p.tx); this.world.add(crossing);
     const model = this.movingObstacle;
-    if (kind === 'train' || kind === 'cart') {
+    if (kind === 'train' || kind === 'cart' || kind==='tram') {
       for (const side of [-1.5,1.5]) box(crossing,0.22,0.16,144,0x746e62,side,0,0);
-      for (let z=-70;z<=70;z+=3) box(crossing,4.4,0.12,0.56,0x514636,0,-0.02,z);
+      if(kind==='tram') {
+        box(crossing,6,0.1,144,0x666865,0,-0.11,0);
+        panel(model,width,5.2,length,0x36714c,3.15,0,0.28);
+        panel(model,width+0.12,0.3,length+0.16,0xe4d5a4,5.85,0,0.13);
+        for(const side of [-1,1]) for(const y of [2.35,4.75]) {
+          for(let bay=-4;bay<=4;bay+=2) box(model,0.13,1.1,1.55,0x293d42,side*width/2,y,bay);
+          box(model,2.5,1.05,0.13,0x304649,0,y,side*length/2);
+        }
+        const board=textSign('上環  SHEUNG WAN','#efe5ca','#232a23',2.9,0.6);board.position.set(0,3.71,length/2+0.09);model.add(board);
+        beam(model,new THREE.Vector3(0,5.96,-1.8),new THREE.Vector3(0,7.5,2.7),0.12,0.12,0x383c37);
+      } else for (let z=-70;z<=70;z+=3) box(crossing,4.4,0.12,0.56,0x514636,0,-0.02,z);
       if (kind==='train') {
         panel(model,width,3.3,13,0x983f27,2.3,4.9,0.54); panel(model,width+0.18,0.48,13.2,0xdcad53,4.12,4.9,0.22);
         panel(model,width-0.4,1.5,3.7,0x303f43,4.2,8.3,0.25);
@@ -678,7 +729,7 @@ export class GameScene {
           for(let z=-10;z<-2;z+=2) box(model,0.12,3.45,0.17,0x544a40,side*width/2,2.3,z);
         }
         for(const z of [0.6,3.0]) cylinder(model,0.84,0.92,0.26,0x514943,0,4.48,z,18);
-      } else {
+      } else if(kind==='cart') {
         box(model,width,2.5,length,0x70503a,0,1.95,0); cylinder(model,1,2,1.5,0x483e36,0,3.6,0,7);
       }
       for (const side of [-1.9,1.9]) for (const end of [-0.35,0.35]) cylinder(model,0.74,0.74,0.45,0x282c29,side,0.74,end*length,10).rotation.z=Math.PI/2;
@@ -781,13 +832,19 @@ export class GameScene {
         const mesh = this.carMeshes[i]; if (!mesh) return;
         const x=THREE.MathUtils.lerp(car.previousX,car.x,blend), z=THREE.MathUtils.lerp(car.previousZ,car.z,blend);
         const road = this.track.nearest(x,z,car.progress);
-        const height=Math.max(road.y,THREE.MathUtils.lerp(car.previousHeight,car.roadHeight,blend));
-        mesh.position.set(x, height + 0.45, z);
-        mesh.getObjectByName('contact')!.position.y=road.y-height+0.015;
+        const height=THREE.MathUtils.lerp(car.previousHeight,car.roadHeight,blend);
+        const support=this.track.supportHeight(x,z,height+0.55);
+        const dx=x-mesh.position.x,dz=z-mesh.position.z;
+        if(running && Math.hypot(dx,dz)<14) {
+          const distance=dx*Math.sin(car.heading)+dz*Math.cos(car.heading);
+          for(const axle of mesh.children) if(axle.name==='axle') axle.rotation.x+=distance/axle.position.y;
+        }
+        mesh.position.set(x, height + 0.28, z);
+        mesh.getObjectByName('contact')!.position.y=support-height+0.015;
         const turn=car.heading-car.previousHeading;
         mesh.rotation.order = 'YXZ'; mesh.rotation.y = car.previousHeading+Math.atan2(Math.sin(turn),Math.cos(turn))*blend;
         const forward = Math.sin(car.heading) * road.tx + Math.cos(car.heading) * road.tz;
-        mesh.rotation.x = -Math.atan(road.slope * forward) / (1 + height-road.y);
+        mesh.rotation.x = road.onRoad && Math.abs(support-road.y)<1 ? -Math.atan(road.slope * forward)/(1+Math.max(0,height-support)) : 0;
         mesh.rotation.z = car.drifting ? Math.sin(time * 8) * 0.035 : 0;
         const flame = mesh.getObjectByName('flame')!;
         flame.visible = car.boosting && running; flame.scale.z = 0.7 + Math.sin(time * 60) * 0.3;

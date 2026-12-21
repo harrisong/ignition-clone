@@ -1,5 +1,6 @@
 import { CatmullRomCurve3, Vector3 } from 'three';
 import { CROSSINGS, JUNCTIONS, ROAD_WIDTH, type TrackDefinition } from './config';
+import { makeTerrain } from './landscape';
 
 export interface TrackPoint { x: number; z: number; y: number; tx: number; tz: number; slope: number; }
 export interface Branch { start: number; end: number; width: number; samples: TrackPoint[]; }
@@ -19,6 +20,9 @@ export class Track {
   readonly count: number;
   readonly extentX: number;
   readonly extentZ: number;
+  readonly terrain: ReturnType<typeof makeTerrain>;
+  private deckCells = new Map<number, [Vector3,Vector3,Vector3][]>();
+  private columns: number;
 
   constructor(public definition: TrackDefinition) {
     this.curve = new CatmullRomCurve3(definition.points.map(([x, z, y = 0]) => new Vector3(x, y, z)), true, 'centripetal');
@@ -38,6 +42,44 @@ export class Track {
     const roads = this.samples.concat(...this.branches.map(b => b.samples));
     this.extentX = Math.max(...roads.map(p => Math.abs(p.x))) + ROAD_WIDTH;
     this.extentZ = Math.max(...roads.map(p => Math.abs(p.z))) + ROAD_WIDTH;
+    this.terrain=makeTerrain(this);
+    this.columns=Math.ceil(this.extentX*2/ROAD_WIDTH)+2;
+    this.indexDeck(this.samples,ROAD_WIDTH,0,true);
+    for (const branch of this.branches) this.indexDeck(branch.samples,branch.width,0.08,false);
+  }
+
+  private indexDeck(samples: TrackPoint[], width: number, offset: number, closed: boolean) {
+    const edges=samples.map(p=>[-width/2,width/2].map(d=>new Vector3(p.x-p.tz*d,p.y+offset,p.z+p.tx*d)));
+    const count=closed ? samples.length : samples.length-1;
+    for(let i=0;i<count;i++) {
+      const [a,b]=edges[i], [c,d]=edges[(i+1)%edges.length];
+      for(const triangle of [[a,c,b],[b,c,d]] as [Vector3,Vector3,Vector3][]) {
+        const xs=triangle.map(p=>Math.floor((p.x+this.extentX)/ROAD_WIDTH));
+        const zs=triangle.map(p=>Math.floor((p.z+this.extentZ)/ROAD_WIDTH));
+        for(let z=Math.min(...zs);z<=Math.max(...zs);z++) for(let x=Math.min(...xs);x<=Math.max(...xs);x++) {
+          const key=z*this.columns+x;
+          if(!this.deckCells.has(key)) this.deckCells.set(key,[]);
+          this.deckCells.get(key)!.push(triangle);
+        }
+      }
+    }
+  }
+
+  // The road used to rank a car can be overhead. Only triangles physically
+  // under its footprint and reachable from its current height can support it.
+  supportHeight(x: number,z: number,ceiling: number) {
+    let floor=this.terrain.heightAt(x,z)-0.26;
+    const col=Math.floor((x+this.extentX)/ROAD_WIDTH), row=Math.floor((z+this.extentZ)/ROAD_WIDTH);
+    for(const [a,b,c] of this.deckCells.get(row*this.columns+col) ?? []) {
+      const bx=b.x-a.x,bz=b.z-a.z,cx=c.x-a.x,cz=c.z-a.z;
+      const area=bx*cz-bz*cx;
+      if(Math.abs(area)<1e-8) continue;
+      const u=((x-a.x)*cz-(z-a.z)*cx)/area, v=(bx*(z-a.z)-bz*(x-a.x))/area;
+      if(u < -1e-6 || v < -1e-6 || u+v > 1.000001) continue;
+      const y=a.y+u*(b.y-a.y)+v*(c.y-a.y);
+      if(y<=ceiling && y>floor) floor=y;
+    }
+    return floor;
   }
 
   crossingOffset(time: number) {

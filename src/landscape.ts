@@ -15,10 +15,11 @@ function relief(id: TrackId, x: number, z: number) {
     case 'alpine': return 4 + ripple + 72*hill(-15,-67,75,65) + 55*hill(-89,64,58,68) + 35*hill(104,55,84,92) - 18*hill(-115,-44,31,64);
     case 'cape': return 2 + ripple + 48*hill(94,-83,52,49) + 28*hill(-118,-110,61,75) - 25*hill(196,119,88,54);
     case 'harbor': return 1 - 24*hill(-247,6,42,109) - 23*hill(232,84,56,57);
+    case 'hongkong': return z < -145 ? 4 - Math.min(24,(-145-z)*1.6) : 3 + ripple + 49*hill(119,162,91,70);
   }
 }
 
-export function makeLandscape(track: Track) {
+export function makeTerrain(track: Track) {
   const def = track.definition, cell = 3.5;
   const nx = Math.ceil((track.extentX + 52) / cell) * 2 + 1;
   const nz = Math.ceil((track.extentZ + 52) / cell) * 2 + 1;
@@ -53,8 +54,18 @@ export function makeLandscape(track: Track) {
     const dryBank=THREE.MathUtils.smoothstep(heights[k],-4,5);
     heights[k]=Math.min(ceiling[k],heights[k]+routeHeight[k]*blend*dryBank);
   }
+  const heightAt = (x:number,z:number) => {
+    const u=THREE.MathUtils.clamp((x+ox)/cell,0,nx-1.001), v=THREE.MathUtils.clamp((z+oz)/cell,0,nz-1.001);
+    const k=Math.floor(v)*nx+Math.floor(u), a=u%1, b=v%1;
+    return a+b<=1 ? heights[k]*(1-a-b)+heights[k+1]*a+heights[k+nx]*b : heights[k+nx+1]*(a+b-1)+heights[k+1]*(1-b)+heights[k+nx]*(1-a);
+  };
+  return {nx,nz,ox,oz,cell,heights,heightAt};
+}
+
+export function makeLandscape(track: Track) {
+  const def=track.definition, {nx,nz,ox,oz,cell,heights,heightAt}=track.terrain;
   const vertices: number[] = [], colors: number[] = [], indices: number[] = [], uv: number[] = [];
-  const baseColors: Record<TrackId,number> = {falls:0x91bb6e, ruins:0x82aa63, alpine:0xf6f6ef, canyon:0xf0bc84, cape:0xa6a88a, island:0x9fbb76, harbor:0x777481};
+  const baseColors: Record<TrackId,number> = {falls:0x91bb6e, ruins:0x82aa63, alpine:0xf6f6ef, canyon:0xf0bc84, cape:0xa6a88a, island:0x9fbb76, harbor:0x777481,hongkong:0x8a9d83};
   const grass = new THREE.Color(baseColors[def.id]), rock = new THREE.Color(def.id==='canyon'?0xdca780:0xb6b0a2);
   const snow = new THREE.Color(0xe2e7e1), sand = new THREE.Color(def.id === 'island' ? 0xdac687 : 0x90846a);
   for (let j=0; j<nz; j++) for (let i=0; i<nx; i++) {
@@ -87,8 +98,8 @@ export function makeLandscape(track: Track) {
       vec2 warp=0.07*vec2(sin(terrainPos.x*0.027+terrainPos.z*0.012),cos(terrainPos.z*0.032));
       vec3 groundA=texture2D(map,vMapUv+warp).rgb;
       vec3 groundB=texture2D(map,vec2(-vMapUv.y,vMapUv.x)*0.57-warp).rgb;
-      float patch=0.4+0.24*sin(terrainPos.x*0.053+terrainPos.z*0.037);
-      diffuseColor.rgb *= mix(mix(groundA,groundB,patch),cliff,smoothstep(0.13,0.47,1.0-n.y));`);
+      float groundMix=0.4+0.24*sin(terrainPos.x*0.053+terrainPos.z*0.037);
+      diffuseColor.rgb *= mix(mix(groundA,groundB,groundMix),cliff,smoothstep(0.13,0.47,1.0-n.y));`);
   };
   const ground = new THREE.Mesh(geometry,finish); ground.receiveShadow=true;
   const waterPoints:number[]=[], waterUv:number[]=[], waterColors:number[]=[], waterIndex:number[]=[];
@@ -104,10 +115,5 @@ export function makeLandscape(track: Track) {
   waterGeometry.setAttribute('position',new THREE.Float32BufferAttribute(waterPoints,3)); waterGeometry.setAttribute('uv',new THREE.Float32BufferAttribute(waterUv,2));
   waterGeometry.setAttribute('color',new THREE.Float32BufferAttribute(waterColors,3));
   const water=new THREE.Mesh(waterGeometry,new THREE.MeshBasicMaterial({vertexColors:true,map:surfaceTexture('water')}));
-  const heightAt = (x:number,z:number) => {
-    const u=THREE.MathUtils.clamp((x+ox)/cell,0,nx-1.001), v=THREE.MathUtils.clamp((z+oz)/cell,0,nz-1.001);
-    const k=Math.floor(v)*nx+Math.floor(u), a=u%1, b=v%1;
-    return a+b<=1 ? heights[k]*(1-a-b)+heights[k+1]*a+heights[k+nx]*b : heights[k+nx+1]*(a+b-1)+heights[k+1]*(1-b)+heights[k+nx]*(1-a);
-  };
   return {ground, water, heightAt};
 }

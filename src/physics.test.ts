@@ -67,6 +67,26 @@ describe('arcade racing simulation', () => {
     expect(car.heading).toBeGreaterThan(0);
   });
 
+  it('falls off the upper Moosejaw bridge, lands on the lower road and cannot snap back up from underneath', () => {
+    const track=new Track(TRACKS[0]);
+    const upper=track.samples.find(p=>p.y>25 && Math.hypot(p.x-60,p.z+53)<1.5)!;
+    const car=new Car(VEHICLES[0],0);
+    car.progress=car.lastProgress=track.samples.indexOf(upper)/track.count;
+    car.respawn(track);
+    car.x=upper.x-upper.tz*13; car.z=upper.z+upper.tx*13;
+    const lower=track.supportHeight(car.x,car.z,upper.y);
+    expect(lower).toBeLessThan(4);
+    stepCar(car,NO_INPUT,track,1/60,0);
+    expect(car.roadHeight).toBeLessThan(upper.y);
+    expect(car.roadHeight).toBeGreaterThan(lower+20);
+    for(let tick=1;tick<90;tick++) stepCar(car,NO_INPUT,track,1/60,tick/60);
+    expect(car.roadHeight).toBeCloseTo(lower,2);
+    car.x=upper.x; car.z=upper.z;
+    stepCar(car,NO_INPUT,track,1/60,1.5);
+    expect(car.roadHeight).toBeLessThan(4);
+    expect(car.lapTimes).toHaveLength(0);
+  });
+
   it.each(TRACKS)('keeps every alternate road in $name on the lap counter through its exit', def => {
     const track = new Track(def);
     for (const branch of track.branches) {
