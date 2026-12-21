@@ -1,3 +1,5 @@
+import courseLines from './course-lines.json';
+
 export type VehicleId = 'buggy' | 'police' | 'bus' | 'evac' | 'redneck' | 'bug' | 'smoke' | 'banana' | 'monster' | 'vegas' | 'ignition';
 export type TrackId = 'canyon' | 'alpine' | 'harbor' | 'falls' | 'island' | 'ruins' | 'cape';
 
@@ -57,44 +59,46 @@ export function surfaceAt(id: TrackId, progress: number): Surface {
 
 export type CrossingKind = 'train' | 'cart' | 'hovercraft' | 'boulder' | 'avalanche' | 'plane';
 export const CROSSINGS: Record<TrackId, { node: number; kind: CrossingKind; period: number; length: number; width: number }> = {
-  falls: { node:9, kind:'train', period:11, length:23, width:4.8 },
-  canyon: { node:10, kind:'cart', period:7, length:7, width:4 },
-  ruins: { node:15, kind:'boulder', period:6, length:6, width:6 },
-  alpine: { node:20, kind:'avalanche', period:8, length:9, width:6 },
-  island: { node:2, kind:'hovercraft', period:12, length:12, width:6 },
-  cape: { node:14, kind:'boulder', period:7, length:5, width:5 },
-  harbor: { node:19, kind:'plane', period:13, length:15, width:9 },
+  falls: { node:23, kind:'train', period:11, length:23, width:4.8 },
+  canyon: { node:32, kind:'cart', period:7, length:7, width:4 },
+  ruins: { node:44, kind:'boulder', period:6, length:6, width:6 },
+  alpine: { node:61, kind:'avalanche', period:8, length:9, width:6 },
+  island: { node:5, kind:'hovercraft', period:12, length:12, width:6 },
+  cape: { node:60, kind:'boulder', period:7, length:5, width:5 },
+  harbor: { node:89, kind:'plane', period:13, length:15, width:9 },
 };
 
 // Forks reference control points in driving order, so both roads share a lap position.
 export const JUNCTIONS: Record<TrackId, Junction[]> = {
-  falls: [{ from: 7, to: 10, via: [[-211,-218],[-251,-191],[-256,-118]], width: 15 },
-    { from: 35, to: 39, via: [[182,-89],[169,-51]], width: 12 }],
-  canyon: [{ from: 8, to: 13, via: [[37,-190],[49,-138],[84,-112]], width: 14 },
-    { from: 29, to: 33, via: [[-165,95],[-172,122],[-146,145]], width: 13 }],
-  island: [{ from: 32, to: 36, via: [[-58,7,6],[-93,-15,13],[-132,14,8]], width: 13 }],
-  ruins: [{ from: 7, to: 10, via: [[-14,166,7],[-62,149,7]], width: 9 },
-    { from: 12, to: 15, via: [[-144,8],[-138,-34,5]], width: 12 }],
-  alpine: [{ from: 1, to: 6, via: [[-18,-168,12]], width: 13 },
-    { from: 12, to: 17, via: [[76,-23,4],[59,23],[30,24]], width: 14 }],
-  cape: [{ from: 11, to: 15, via: [[75,-78,12],[99,-76,29],[122,-87,6]], width: 12 }],
-  harbor: [{ from: 18, to: 22, via: [[189,48],[128,54],[60,78]], width: 18 }],
+  falls: [{ from:20,to:29,via:[[-211,-218,8],[-251,-191,12],[-254,-117,15]],width:15 },
+    { from:91,to:98,via:[[180,-76,4],[170,-47,2]],width:12 }],
+  canyon: [{ from:16,to:27,via:[[166,-169,10],[130,-199,12],[79,-205,16]],width:14 },
+    { from:79,to:90,via:[[-144,91,29],[-139,176,20],[-124,192,16]],width:13 }],
+  island: [{ from:81,to:93,via:[[-68,15,13],[-96,17,16],[-138,43,7]],width:13 }],
+  ruins: [{ from:17,to:26,via:[[-26,177,17],[-69,147,10]],width:9 },
+    { from:35,to:45,via:[[-200,6,46],[-188,-40,53]],width:12 }],
+  alpine: [{ from:4,to:12,via:[[-8,-153,38],[-12,-179,29],[-50,-190,16]],width:13 },
+    { from:35,to:46,via:[[51,-91,24],[18,-66,22]],width:14 }],
+  cape: [{ from:52,to:65,via:[[24,-133,33],[78,-92,59],[113,-63,45]],width:12 }],
+  harbor: [{ from:86,to:98,via:[[-30,82,1],[-57,140,2],[-60,179,2]],width:18 }],
 };
+// Resampled laps from the original game's public time-trial recordings (see README).
+const lines=courseLines as Record<TrackId,[number,number,number][]>;
 export const TRACKS: TrackDefinition[] = [
   { id: 'falls', name: 'MOOSEJAW FALLS', location: 'CANADA', tag: 'RIVER VALLEY & FARM ROADS', difficulty: 'MIXED SURFACE', terrain: 0x73924e, rock: 0x715d49, road: 0x866643, accent: 0xd8b75a,
-    points: [[105,-32,6],[57,-56,11],[24,-88,13],[20,-165,6],[18,-193],[0,-209],[-45,-190],[-155,-190],[-208,-175],[-220,-126],[-218,-60],[-197,-21],[-128,20],[-63,47],[-5,73],[8,112],[-15,155],[-75,213],[-111,217],[-132,193],[-137,92,9],[-122,20,20],[-106,-64,8],[-90,-98],[-63,-102],[-46,-77],[-31,7],[-8,28],[24,17],[57,-56],[92,-146],[108,-165],[125,-151],[134,-113],[172,-130],[203,-118],[244,-85],[241,-36],[214,-13],[169,-11]] },
+    points: lines.falls },
   { id: 'canyon', name: 'GOLD RUSH', location: 'USA', tag: 'FROM THE MINE TO MAIN STREET', difficulty: 'FAST & FLOWING', terrain: 0xc89c65, rock: 0xa7603e, road: 0x77604f, accent: 0xe7ee58,
-    points: [[115,181],[167,172],[182,135],[180,50],[173,-44],[162,-135],[136,-181],[95,-200],[15,-200],[-9,-188],[-14,-145],[-13,-99],[10,-76],[80,-80],[113,-54],[118,-8],[97,28],[73,38],[39,27],[3,-4,8],[-63,-28,18],[-123,-38,12],[-152,-61,8],[-165,-103],[-138,-135],[-105,-133],[-74,-102],[-67,-29],[-93,22],[-128,70],[-146,123],[-147,179],[-126,198],[-82,165],[-15,165]] },
+    points: lines.canyon },
   { id: 'island', name: 'SNAKE ISLAND', location: 'CARIBBEAN', tag: 'CORKSCREW & CAUSEWAY', difficulty: 'BRIDGE CIRCUIT', terrain: 0x408f9d, rock: 0x396a75, road: 0x736651, accent: 0xf3dc93,
-    points: [[-118,151],[-86,123],[-50,118],[-20,133],[15,115],[42,128],[60,109],[60,11,20],[58,-44,18],[43,-92,8],[56,-134],[61,-183],[83,-198],[139,-193],[150,-154],[179,-135],[192,-115],[164,-82],[157,-41,3],[179,-33,5],[190,-55,7],[169,-72,9],[157,-41,11],[179,-33,13],[190,-55,15],[169,-72,17],[157,-41,19],[179,-33,21],[190,-55,23],[169,-72,25],[139,-65,19],[60,-18,1],[-13,26],[-52,36],[-94,16],[-143,-7],[-168,-2],[-171,57],[-168,133],[-157,175]] },
+    points: lines.island },
   { id: 'ruins', name: 'LOST RUINS', location: 'BRAZIL', tag: 'TEMPLE ROADS & RAVINES', difficulty: 'TECHNICAL', terrain: 0x547b45, rock: 0x8b8863, road: 0x866d4f, accent: 0xb8ba89,
-    points: [[122,14],[103,93],[98,166],[81,199],[8,202],[-12,188],[-10,143],[-29,122,8],[-87,132,5],[-164,148],[-189,137],[-184,102],[-154,42],[-177,-13,7],[-173,-43,12],[-130,-78,5],[-79,-111],[-25,-96],[8,-125],[3,-151],[-22,-159],[-37,-139],[-24,-119],[22,-86,10],[39,-79,14],[56,-116,17],[128,-119,19],[177,-123,15],[185,-139,11],[166,-153,6],[94,-155],[81,-171,6],[85,-208,16],[110,-212,21],[123,-195,24],[123,-118,29],[123,-46,34],[123,-25,34],[123,-12,3]] },
+    points: lines.ruins },
   { id: 'alpine', name: 'YODEL PEAKS', location: 'AUSTRIA', tag: 'ALPINE PASSES & SNOW CHUTES', difficulty: 'TECHNICAL', terrain: 0xc2d2cc, rock: 0x758784, road: 0x9caaa8, accent: 0xe8ece0,
-    points: [[-80,-96,7],[-37,-137,16],[3,-145,18],[-6,-169,17],[-39,-179,13],[-41,-201,10],[-12,-211,8],[48,-186],[125,-152],[152,-126],[155,-77],[135,-40],[111,-27],[89,-46],[64,-89],[39,-91],[7,-57],[-18,-2],[-1,44],[35,61],[58,76],[37,119],[-33,198],[-76,217],[-103,203],[-116,145],[-124,117],[-152,109],[-151,63],[-129,22],[-136,-15],[-143,-47],[-131,-63],[-96,-67]] },
+    points: lines.alpine },
   { id: 'cape', name: 'CAPE THOR', location: 'ICELAND', tag: 'VOLCANIC ROCK & FISHING VILLAGES', difficulty: 'TECHNICAL', terrain: 0x73816a, rock: 0x484445, road: 0x595455, accent: 0xd9773f,
-    points: [[-165,117],[-220,74],[-234,5],[-201,-42],[-148,-35],[-121,-73],[-147,-125],[-121,-165],[-55,-143],[-15,-173],[44,-153],[59,-96,9],[29,-58,17],[48,-24,18],[108,-36,8],[143,-102],[204,-103],[230,-59],[211,-4],[167,18],[191,68],[162,116],[82,130],[14,106],[-44,145],[-109,152]] },
+    points: lines.cape },
   { id: 'harbor', name: 'TOKYO BULLET', location: 'JAPAN', tag: 'NEON EXPRESSWAYS & WATERFRONT', difficulty: 'HIGH SPEED', terrain: 0x4c5963, rock: 0x36424a, road: 0x414958, accent: 0x64e0da,
-    points: [[-173,119],[-231,106],[-252,74],[-247,-65],[-215,-96],[-100,-93],[-58,-121],[56,-128],[84,-103],[53,-71],[-43,-66],[-63,-34],[-38,-10],[141,-12],[186,-42],[205,-116],[237,-129],[266,-97],[257,29],[223,71],[109,76],[67,111],[-14,123],[-53,86],[-97,82],[-123,111]] },
+    points: lines.harbor },
 ];
 
 export const LAPS = 3;

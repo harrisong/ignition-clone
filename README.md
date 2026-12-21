@@ -118,7 +118,8 @@ docker run --rm -p 3001:3001 ignition-recharged
 
 ## Included
 
-- Seven circuits: Moosejaw Falls, Gold Rush, Snake Island, Lost Ruins, Yodel Peaks, Cape Thor and Tokyo Bullet. The first five follow the main routes in the [period track guides](https://www.bobulous.org.uk/ignition/tracks.html); Cape Thor and Tokyo Bullet are interpretations of their descriptions.
+- Seven circuits: Moosejaw Falls, Gold Rush, Snake Island, Lost Ruins, Yodel Peaks, Cape Thor and Tokyo Bullet. The main racing lines and heights in `src/course-lines.json` were resampled from BW’s [original-game time-trial recordings](https://www.epe-production.org/ignition.html). Each line follows one uninterrupted lap, sampled at 100 equal horizontal distances, rotated and scaled to the browser world. Alternate roads and scenery are reconstructions informed by the [period track guides](https://www.bobulous.org.uk/ignition/tracks.html) and [original gameplay screenshots](https://store.steampowered.com/app/577990/Ignition/).
+- The road, terrain and building textures in `public/textures/` are resized and color-graded [Poly Haven CC0](https://polyhaven.com/license) diffuse maps: `worn_asphalt`, `stony_dirt_path`, `aerial_grass_rock`, `leafy_grass`, `rock_face`, `old_sandstone_02`, `snow_02`, `weathered_brown_planks`, `brick_wall_001` and `aerial_rocks_02`.
 - Forks rejoin the same lap counter. Wooden decks, dirt, snow, cinder and tarmac mark different sectors; the train, mine cart, hovercraft, boulders, avalanche and taxiing aircraft cross on a timed cycle. Cars carry momentum over crests and can jump the drop at Lost Ruins.
 - All eleven vehicles are available in quick race, with original low-poly models and individual acceleration, cornering, grip and mass. Top speed, turbo speed and recharge time use the [period vehicle guide](https://www.bobulous.org.uk/ignition/cars.html).
 - Flat-shaded 3D scenery, shadows, trackside props, and dust / nitro particles.

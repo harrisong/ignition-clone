@@ -43,12 +43,13 @@ describe('arcade racing simulation', () => {
 
   it('keeps both decks of the Moosejaw crossing independent', () => {
     const track = new Track(TRACKS.find(t => t.id === 'falls')!);
-    const crossing = track.samples.filter(p => Math.hypot(p.x - 57, p.z + 56) < 1);
-    const upper = crossing.find(p => p.y > 8)!, lower = crossing.find(p => p.y < 1)!;
+    const crossing = track.samples.filter(p => Math.hypot(p.x - 60, p.z + 53) < 1.5);
+    const upper = crossing.find(p => p.y > 25)!, lower = crossing.find(p => p.y < 4)!;
+    expect(upper).toBeDefined(); expect(lower).toBeDefined();
     const cars = [upper, lower].map((p, i) => {
       const car = new Car(VEHICLES[i], i);
       car.progress = track.samples.indexOf(p) / track.count; car.respawn(track);
-      const nearest = track.nearest(57, -56, car.progress);
+      const nearest = track.nearest(60, -53, car.progress);
       expect(nearest.y).toBeCloseTo(p.y, 0);
       return car;
     });
